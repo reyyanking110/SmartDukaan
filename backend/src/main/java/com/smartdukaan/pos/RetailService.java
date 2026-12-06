@@ -505,6 +505,10 @@ class RetailService {
         input.deviceId()
       );
       access.audit(b, "SALE_COMPLETED", key);
+      lines.forEach(row -> {
+        row.remove("unit_cost");
+        row.remove("cogs");
+      });
       return Map.of(
         "id",
         key,
