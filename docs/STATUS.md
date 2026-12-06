@@ -18,8 +18,8 @@ The project now has interconnected Spring/PostgreSQL, web/PWA, and Kotlin Androi
 - `npm test`: **22 frontend/unit + 11 embedded PostgreSQL tests pass**.
 - `npm run build`: TypeScript + production Vite build pass.
 - `npm run lint`: zero warnings/errors.
-- Browser production checks: desktop sign-in, durable checkout acknowledgement, mobile catalog/theme passed; offline restart/resync passed after fixing shell cache matching. Browser API responses are fixtures, **not a live full-stack test**.
-- Spring/PostgreSQL CI passed on commit `2733f5e` (run `47707713240`); Android then reported string-token spacing and a byte literal overflow; source fixes are queued for the next CI run. No successful APK claimed.
+- Browser production checks (also passing in CI run `47709143259`): desktop sign-in, durable checkout acknowledgement, mobile catalog/theme passed; offline restart/resync passed after fixing shell cache matching. Browser API responses are fixtures, **not a live full-stack test**.
+- Spring/PostgreSQL CI passed on commit `2733f5e` (run `47707713240`); Android compiles after fixing syntax, byte literals and PdfDocument lifecycle; release lint identified an obsolete transitive Fragment version, now pinned to 1.8.6 for Activity Result compatibility. CI rerun pending; no successful full release build claimed.
 - Local Maven/Gradle external artifact TLS access is blocked; GitHub Actions is used for JVM compilation/integration.
 - Backups have not been executed or restored. No real hardware test, signed APK, penetration/load test or production deploy has been performed.
 
