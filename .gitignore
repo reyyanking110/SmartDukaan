@@ -10,3 +10,9 @@ target/
 
 # Generated deployment configuration for a selected environment
 /vercel.json
+.cache/
+.gradle/
+**/build/
+**/local.properties
+*.jks
+*.keystore

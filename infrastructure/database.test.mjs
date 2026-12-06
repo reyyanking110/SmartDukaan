@@ -1,12 +1,12 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 const db = new PGlite()
 const a=randomUUID(), b=randomUUID(), user=randomUUID()
 before(async()=>{
- await db.exec(await readFile(new URL('../backend/src/main/resources/db/migration/V1__identity_platform.sql',import.meta.url),'utf8'))
+ for(const file of (await readdir(new URL('../backend/src/main/resources/db/migration/',import.meta.url))).filter(f=>f.endsWith('.sql')).sort()) await db.exec(await readFile(new URL('../backend/src/main/resources/db/migration/'+file,import.meta.url),'utf8'))
  await db.query("insert into businesses(id,name,owner_name,contact,category) values($1,'Shop A','Owner A','03000000000','Grocery'),($2,'Shop B','Owner B','03000000001','Clothing')",[a,b])
 })
 after(()=>db.close())

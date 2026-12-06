@@ -1,3 +1,7 @@
+# Continuation in progress
+
+Retail schema V2 and Spring source have now been added for products/variants, inventory movements, employee/branch/device permissions, transactional sales/purchases/returns, ledgers, expenses and reports. These additions are not yet JVM integration-verified. Both Flyway migrations pass the embedded PostgreSQL migration suite. A Java 21 runtime and Maven were installed through reachable registries; Maven compilation remains blocked by Maven Central TLS/network restrictions. Connected web retail workflows, offline storage and Android are being implemented next. The historical foundation report below describes the previous checkpoint, not current complete scope.
+
 # Delivery status — 2026-12-06
 
 ## Phase gate

@@ -283,7 +283,7 @@ class AuthController {
 
   record Password(
     @NotBlank @Size(max = 200) String currentPassword,
-    @Size(min = 16, max = 200) String newPassword
+    @NotBlank @Size(min = 16, max = 200) String newPassword
   ) {}
 
   @GetMapping("/health")
