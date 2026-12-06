@@ -94,16 +94,20 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          for report in Path('app/build').rglob('*lint*.txt'):
+            for line in report.read_text().splitlines()[:100]:
+              print('::error::'+line[:2500].replace('%','%25'))
           lines=Path('android-build.log').read_text().splitlines() if Path('android-build.log').exists() else []
           selected=[line for line in lines if line.startswith('e:') or 'FAILURE:' in line or 'What went wrong' in line or (line.startswith('> ') and not line.startswith('> Task')) or line.startswith('* ') or 'Execution failed' in line or 'requires' in line or 'daemon' in line.lower()] + lines[-15:]
           for line in selected[:30]:
             print('::error::'+line[:2500].replace('%','%25'))
           PY
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: always()
         with:
           name: smart-dukaan-android-builds
           path: |
             apps/android/app/build/outputs/apk/debug/*.apk
             apps/android/app/build/outputs/apk/release/*.apk
             apps/android/app/build/test-results/testDebugUnitTest/*.xml
+            apps/android/app/build/reports/lint*

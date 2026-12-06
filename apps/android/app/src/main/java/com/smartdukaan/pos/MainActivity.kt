@@ -116,7 +116,7 @@ fun Hardware(vm:ShopViewModel,requestBluetooth:()->Unit){
   Text("Paired classic Bluetooth SPP devices",fontWeight=FontWeight.Medium)
   key(refresh){
    hardware.pairedBluetooth().forEach{device->
-    OutlinedButton(onClick={vm.launch{hardware.printBluetooth(device,EscPos.receipt("SMART DUKAAN POS\nBluetooth connection test"));vm.message="Data sent. Inspect the physical printout."}}){Text(device.address)}
+    OutlinedButton(onClick={vm.launch{hardware.printBluetooth(device,EscPos.receipt("SMART DUKAAN POS\nBluetooth connection test"));vm.message="Data sent. Inspect the physical printout."}}){Text(hardware.bluetoothLabel(device))}
    }
   }
   Text("58/80mm PDF receipts use the Android print service. Direct ESC/POS output is English ASCII. Cash-drawer pulse support is available in the transport module but is not triggered automatically.",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
