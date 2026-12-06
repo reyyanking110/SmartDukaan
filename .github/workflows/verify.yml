@@ -17,6 +17,27 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+  browser-pwa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Production browser and offline recovery checks
+        run: |
+          npm run preview --workspace apps/web -- --host 0.0.0.0 --port 4173 &
+          node -e "const u='http://127.0.0.1:4173';let n=0;const t=setInterval(async()=>{try{if((await fetch(u)).ok){clearInterval(t);process.exit(0)}}catch{}if(++n>60){clearInterval(t);process.exit(1)}},500)"
+          BROWSER_TEST_URL=http://127.0.0.1:4173 node --test e2e/browser.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-screenshots
+          path: .cache/screenshots
+          include-hidden-files: true
   spring-postgresql:
     runs-on: ubuntu-latest
     steps:
