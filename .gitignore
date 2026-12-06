@@ -16,3 +16,7 @@ target/
 **/local.properties
 *.jks
 *.keystore
+
+/backups/
+*.dump
+*.dump.age

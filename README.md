@@ -2,39 +2,21 @@
 
 **SMART BUSINESS. SIMPLE MANAGEMENT.**
 
-A retail management ecosystem in development: a React web client and, in a later phase, a Kotlin Android client sharing a Spring Boot/PostgreSQL backend.
+React/TypeScript web/PWA and Kotlin/Compose Android clients sharing a Spring Boot 3 / Java 21 / PostgreSQL backend.
 
-## Current release: the platform foundation
+## Current checkpoint
 
-**This is not a complete POS, and it is not cleared for production use.** The repository began empty. This implementation starts Phase 1; subsequent phases are intentionally not represented by fake screens, sample transactions, or disconnected local simulations.
+Connected retail modules now include platform administration, branch/employee permissions, catalog and inventory, POS/split payments/returns, customer and supplier ledgers, purchases, expenses, cash management, reports and offline invoice synchronization. Android has Compose/Room/WorkManager source and real hardware adapters; compilation is under CI verification.
 
-### Implemented in source
+**Not yet production-certified.** Physical hardware, Android release signing, managed deployment, recovery drills and full live-stack acceptance remain outstanding. See [current verification and release gates](docs/STATUS.md), [retail API](docs/RETAIL-API.md), and [deployment](docs/DEPLOYMENT.md).
 
-- Responsive, animated React/TypeScript/Vite interface with Tailwind, Framer Motion, bundled Inter, and Lucide icons.
-- Invitation-only login, forced first-login password change, session restoration, and sign-out.
-- Admin overview with database-derived business/subscription counts and recent businesses.
-- Business creation (owner + initial branch + subscription in one transaction), details editing, activation/suspension, and one-time temporary credentials.
-- Search, status/expiry filters, allowlisted sorting, and pagination.
-- Subscription assignment/renewal, PKR plan prices, and paginated administrative audit history.
-- Owner-only current business/branch/subscription view; business identity comes from the authenticated session, never a client-supplied tenant ID.
-- Light/dark workspace themes, responsive navigation, modal keyboard handling/focus restoration, reduced-motion support, loading/empty/error states, and animated notifications.
-- Spring Boot 3 / Java 21 REST API, Spring Security, PostgreSQL/Flyway migrations, database-backed opaque sessions and per-identity login throttling.
-- BCrypt cost 12 over a SHA-256 hex prehash (explicitly avoids BCrypt’s 72-byte password truncation); 256-bit random session tokens stored only as SHA-256 digests; HTTP-only SameSite cookies; CSRF checks on authenticated mutations.
-- Session revocation on password change, logout (all sessions), and business suspension.
-- Docker Compose, backend Dockerfile, environment example, and verification workflow.
+### Verified
 
-### Verification performed in the development sandbox
-
-| Check | Result |
-|---|---|
-| `npm run build` | Passed: TypeScript and production Vite bundle |
-| `npm run lint` | Passed with no warnings/errors |
-| `npm test` | 21 passed: 12 frontend/API tests + 9 embedded PostgreSQL tests |
-| `npm run test:backend` | Blocked: Maven is not installed |
-| Real Spring Boot + PostgreSQL integration | Not run: Java/Maven/Docker unavailable; Maven Central is inaccessible here |
-| Browser/device/hardware testing | Not performed |
-
-The embedded PostgreSQL tests execute the actual migration using PGlite. They verify constraints, tenant-scoped queries, rollback, stored aggregates, subscriptions, and rate-limiter SQL. **They do not prove the Java API runs correctly.** Seven additional MockMvc/Testcontainers integration tests are supplied for a Java 21 + Docker environment. The GitHub Actions workflow runs them, but no CI success is claimed.
+- Production web build and lint pass; 22 frontend/unit and 11 embedded database checks pass.
+- Spring/PostgreSQL integration CI passes, including financial idempotency, inventory races and tenant/role checks.
+- Production-browser tests cover desktop/mobile, persisted checkout, and offline invoice restart/reconnection using API fixtures (not a live backend).
+- IndexedDB durable scoped queues and an app-shell-only service worker; no authenticated API responses cached in CacheStorage.
+- Real camera/HID scanning and USB/BLE ESC/POS adapters are implemented but require physical-device testing.
 
 ## Local development
 

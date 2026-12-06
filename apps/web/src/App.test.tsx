@@ -87,16 +87,18 @@ describe("workspace access", () => {
       vi.fn().mockImplementation((url: string) =>
         Promise.resolve(
           response(
-            url.endsWith("/auth/me")
-              ? { ...admin, role: "OWNER", businessId: "business" }
-              : {
-                  name: "My real shop",
-                  category: "Grocery",
-                  contact: "03000000000",
-                  plan_name: "Essential",
-                  expires_at: "2027-12-31T00:00:00Z",
-                  branches: [],
-                },
+            url.endsWith("/branches")
+              ? []
+              : url.endsWith("/auth/me")
+                ? { ...admin, role: "OWNER", businessId: "business" }
+                : {
+                    name: "My real shop",
+                    category: "Grocery",
+                    contact: "03000000000",
+                    plan_name: "Essential",
+                    expires_at: "2027-12-31T00:00:00Z",
+                    branches: [],
+                  },
           ),
         ),
       ),
@@ -107,7 +109,7 @@ describe("workspace access", () => {
       screen.queryByRole("button", { name: "Businesses" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/offline checkout are not yet implemented/),
+      screen.getByRole("button", { name: "Point of sale" }),
     ).toBeInTheDocument();
   });
   it("submits real sign-in fields and surfaces server rejection", async () => {

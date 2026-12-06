@@ -289,10 +289,9 @@ class PlatformController {
     );
     result.put(
       "branches",
-      db.queryForList(
-        "select id,name from branches where business_id=? order by created_at",
-        business
-      )
+      AuthController.actor().role().equals("OWNER") ? db.queryForList(
+        "select id,name from branches where business_id=? order by created_at", business
+      ) : db.queryForList("select b.id,b.name from branches b join users u on u.business_id=b.business_id and u.branch_id=b.id where u.id=?",AuthController.actor().id())
     );
     return result;
   }

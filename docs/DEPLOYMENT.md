@@ -53,3 +53,13 @@ Do not delete Compose's `postgres` volume to reset a real installation. It conta
 ## Android
 
 No Android app or signed APK is produced in this foundation release. Android/Room/WorkManager/ML Kit/ESC-POS implementations and physical device validation remain later work; no hardware compatibility is asserted.
+
+## Retail/native checkpoint update (2026-12-06)
+
+The historical Android paragraph above is superseded: `apps/android` now contains a native Compose app with Room, WorkManager, camera and printer transports. Build with Java 21/Android SDK 35: `cd apps/android && ./gradlew assembleDebug assembleRelease testDebugUnitTest`. Set the HTTPS API URL and signing environment described in `app/build.gradle.kts`; the default invalid API endpoint intentionally cannot reach production. Unsigned release output is not a distributable signed release. CI compilation/device installation is still a release gate.
+
+Flyway now applies V1–V3, including retail tables, tenant composite references and immutable financial history. Never disable immutability triggers in normal runtime. Reconcile sale/payment/return/ledger totals during restore acceptance.
+
+`infrastructure/backup.Dockerfile` packages PostgreSQL 17 and age for `backup.sh`. Inject PG connection secrets and `BACKUP_AGE_RECIPIENT`, mount `/backups`, schedule externally and copy encrypted output/checksums to restricted off-site storage. Decrypt with a separately controlled age identity and restore into an isolated database. Script execution and restore drills remain unverified.
+
+PWA offline assets require serving `sw.js`, manifest and icons from the origin root. Keep `/api` same-origin through a reverse proxy to Spring; never point browser code at localhost. Serve SW with revalidation/no-cache and hashed assets with immutable caching. API responses must not be cached. Browser registration and an initial online login/catalog load are required before disconnected billing.

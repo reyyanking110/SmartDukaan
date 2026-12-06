@@ -16,7 +16,7 @@ import java.util.UUID
 
 object EscPos {
  fun receipt(text:String,width:Int=80):ByteArray {require(width==58||width==80);val clean=text.map{if(it=='\n'||it.code in 32..126)it else '?'}.joinToString("");return byteArrayOf(27,64,27,97,0)+"$clean\n${"-".repeat(if(width==58)32 else 48)}\n\n\n".toByteArray(Charsets.US_ASCII)+byteArrayOf(29,86,65,3)}
- fun drawer()=byteArrayOf(27,112,0,25,250)
+ fun drawer()=byteArrayOf(27,112,0,25,250.toByte())
 }
 class PrinterHardware(private val context:Context){
  private val usb=context.getSystemService(Context.USB_SERVICE)as UsbManager
