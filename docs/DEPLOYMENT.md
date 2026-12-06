@@ -56,7 +56,7 @@ No Android app or signed APK is produced in this foundation release. Android/Roo
 
 ## Retail/native checkpoint update (2026-12-06)
 
-The historical Android paragraph above is superseded: `apps/android` now contains a native Compose app with Room, WorkManager, camera and printer transports. Build with Java 21/Android SDK 35: `cd apps/android && ./gradlew assembleDebug assembleRelease testDebugUnitTest`. Set the HTTPS API URL and signing environment described in `app/build.gradle.kts`; the default invalid API endpoint intentionally cannot reach production. Unsigned release output is not a distributable signed release. CI compilation/device installation is still a release gate.
+The historical Android paragraph above is superseded: `apps/android` now contains a native Compose app with Room, WorkManager, camera and printer transports. Build with Java 21/Android SDK 35: `cd apps/android && ./gradlew assembleDebug assembleRelease testDebugUnitTest`. Set the HTTPS API URL and signing environment described in `app/build.gradle.kts`; the default invalid API endpoint intentionally cannot reach production. Unsigned release output is not a distributable signed release. CI compilation and release lint now pass in run `47709779478`; physical installation and configured signing remain release gates.
 
 Flyway now applies V1–V3, including retail tables, tenant composite references and immutable financial history. Never disable immutability triggers in normal runtime. Reconcile sale/payment/return/ledger totals during restore acceptance.
 

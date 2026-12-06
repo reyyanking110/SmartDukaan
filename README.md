@@ -6,12 +6,13 @@ React/TypeScript web/PWA and Kotlin/Compose Android clients sharing a Spring Boo
 
 ## Current checkpoint
 
-Connected retail modules now include platform administration, branch/employee permissions, catalog and inventory, POS/split payments/returns, customer and supplier ledgers, purchases, expenses, cash management, reports and offline invoice synchronization. Android has Compose/Room/WorkManager source and real hardware adapters; compilation is under CI verification.
+Connected retail modules now include platform administration, branch/employee permissions, catalog and inventory, POS/split payments/returns, customer and supplier ledgers, purchases, expenses, cash management, reports and offline invoice synchronization. Android has Compose/Room/WorkManager source and real hardware adapters; debug/release compilation, release lint and unit tests pass in CI.
 
 **Not yet production-certified.** Physical hardware, Android release signing, managed deployment, recovery drills and full live-stack acceptance remain outstanding. See [current verification and release gates](docs/STATUS.md), [retail API](docs/RETAIL-API.md), and [deployment](docs/DEPLOYMENT.md).
 
 ### Verified
 
+- [All four CI jobs pass](https://github.com/reyyanking110/SmartDukaan/actions/runs/47709779478), including Android APK generation.
 - Production web build and lint pass; 22 frontend/unit and 11 embedded database checks pass.
 - Spring/PostgreSQL integration CI passes, including financial idempotency, inventory races and tenant/role checks.
 - Production-browser tests cover desktop/mobile, persisted checkout, and offline invoice restart/reconnection using API fixtures (not a live backend).

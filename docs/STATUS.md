@@ -10,7 +10,7 @@ The project now has interconnected Spring/PostgreSQL, web/PWA, and Kotlin Androi
 | 2 Catalog | Branches, employees/permissions, categories, brands, variants/barcodes, inventory adjustments/transfers/movements, low stock | Connected merchant web UI; server permissions and database tenant constraints. Wider acceptance and load testing remain. |
 | 3 Billing | Server-priced transactional checkout, UUID replay protection, split payments, invoices, returns, camera/HID scanning | Spring financial/concurrency tests pass; browser durable checkout test passes with API fixtures. Physical scanners/printers not verified. |
 | 4 Operations | Customers/Udhaar/ledgers, suppliers/purchases/payables, expenses/cash movements, summary/profit/valuation, PDF/CSV | Real API-backed web workflows. Accountant acceptance, fiscal/tax certification and comprehensive report reconciliation remain. |
-| 5 Offline/native | IndexedDB scoped queue/cache, PWA shell, explicit browser registration; Android Compose/Room/WorkManager source, camera scanning, local receipts/sync | Production PWA disconnect → checkout → reload → reconnect acknowledgement test passes. Android compilation is being verified in CI; no APK success claimed yet. |
+| 5 Offline/native | IndexedDB scoped queue/cache, PWA shell, explicit browser registration; Android Compose/Room/WorkManager source, camera scanning, local receipts/sync | Production PWA disconnect → checkout → reload → reconnect acknowledgement test passes. Android debug/release assemblies and unit tests pass in CI run `47709779478`; physical installation remains untested. |
 | 6 Hardware/operations | Web USB/BLE ESC/POS, Android USB/SPP, 58/80mm print layouts, deployment config, encrypted backup scripts | Physical hardware, cash drawer, restore drills, managed deployment, signed release and performance acceptance remain unverified. |
 
 ## Latest executed checks
@@ -19,7 +19,7 @@ The project now has interconnected Spring/PostgreSQL, web/PWA, and Kotlin Androi
 - `npm run build`: TypeScript + production Vite build pass.
 - `npm run lint`: zero warnings/errors.
 - Browser production checks (also passing in CI run `47709143259`): desktop sign-in, durable checkout acknowledgement, mobile catalog/theme passed; offline restart/resync passed after fixing shell cache matching. Browser API responses are fixtures, **not a live full-stack test**.
-- Spring/PostgreSQL CI passed on commit `2733f5e` (run `47707713240`); Android compiles after fixing syntax, byte literals and PdfDocument lifecycle; release lint identified an obsolete transitive Fragment version, now pinned to 1.8.6 for Activity Result compatibility. CI rerun pending; no successful full release build claimed.
+- Spring/PostgreSQL CI passed on commit `2733f5e` (run `47707713240`); Complete CI run `47709779478` on `fde1839` is green: web/database, production PWA browser, Spring/PostgreSQL and Android. Android debug/release assembly, release lint and unit tests pass after fixing Kotlin/PDF/rounding errors and upgrading Fragment to 1.8.6.
 - Local Maven/Gradle external artifact TLS access is blocked; GitHub Actions is used for JVM compilation/integration.
 - Backups have not been executed or restored. No real hardware test, signed APK, penetration/load test or production deploy has been performed.
 
@@ -31,8 +31,12 @@ Financial totals and permissions are validated server-side; credit is a receivab
 
 ## Next release gates
 
-1. Finish Android build/unit-test iterations; publish CI APKs, then configure environment-based signing and test install on actual devices.
+1. CI APK artifacts are generated; configure approved API endpoint/environment-based signing and test installation on actual devices.
 2. Run web → live Spring → PostgreSQL acceptance including onboarding, inventory, multi-role checkout, returns and offline conflict recovery.
 3. Verify camera/HID/USB/BLE/SPP printing and cash drawer on named supported devices.
 4. Add MFA/recovery, formal security review, load/concurrency acceptance and backup restore drills.
 5. Deploy only with approved secrets, managed PostgreSQL, same-origin API routing, HTTPS and monitoring. No production readiness claim until those gates pass.
+
+## Build artifacts
+
+[Successful verification run](https://github.com/reyyanking110/SmartDukaan/actions/runs/47709779478) publishes `smart-dukaan-android-builds` (20,331,739-byte archive, artifact ID `16012319788`), containing debug/release APK outputs and unit-test reports. The release is unsigned without signing secrets; the default API hostname is intentionally invalid. This sandbox cannot download the artifact because the redirected blob host is outside its network allowlist; download it from GitHub Actions. Do not represent this as a configured production APK.
