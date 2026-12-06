@@ -19,11 +19,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
 @SpringBootTest(
   properties = {
     "app.bootstrap-email=",
@@ -34,16 +30,24 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @AutoConfigureMockMvc
 class PlatformIntegrationTest {
 
-  @Container
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-    "postgres:17-alpine"
-  );
+  static final io.zonky.test.db.postgres.embedded.EmbeddedPostgres postgres =
+    startPostgres();
+
+  static io.zonky.test.db.postgres.embedded.EmbeddedPostgres startPostgres() {
+    try {
+      return io.zonky.test.db.postgres.embedded.EmbeddedPostgres.builder().start();
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException(e);
+    }
+  }
 
   @DynamicPropertySource
   static void database(DynamicPropertyRegistry r) {
-    r.add("spring.datasource.url", postgres::getJdbcUrl);
-    r.add("spring.datasource.username", postgres::getUsername);
-    r.add("spring.datasource.password", postgres::getPassword);
+    r.add("spring.datasource.url", () ->
+      postgres.getJdbcUrl("postgres", "postgres")
+    );
+    r.add("spring.datasource.username", () -> "postgres");
+    r.add("spring.datasource.password", () -> "");
   }
 
   @Autowired
