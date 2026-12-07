@@ -11,7 +11,10 @@ spring:
     password: ${DATABASE_PASSWORD}
   flyway:
     enabled: true
-  jackson:
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  jackson2:
     time-zone: UTC
 app:
   bootstrap-email: ${BOOTSTRAP_ADMIN_EMAIL:}

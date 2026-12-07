@@ -86,3 +86,23 @@ tasks.matching { it.name == "preStagingBuild" }.configureEach {
   safeStagingApi()
  }
 }
+
+// Resolve each shipped/reference variant, including transitives, into a portable
+// CycloneDX inventory. This does not build/sign staging or use release secrets.
+tasks.register("securityBom") {
+ val output = layout.buildDirectory.file("reports/security/bom.json")
+ outputs.file(output)
+ doLast {
+  val components = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath", "stagingRuntimeClasspath")
+   .flatMap { name ->
+    configurations.getByName(name).incoming.resolutionResult.allComponents.mapNotNull {
+     it.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier
+    }
+   }.distinctBy { "${it.group}:${it.module}:${it.version}" }.sortedBy { "${it.group}:${it.module}:${it.version}" }
+   .map { id -> mapOf("type" to "library", "group" to id.group, "name" to id.module,
+    "version" to id.version, "purl" to "pkg:maven/${id.group}/${id.module}@${id.version}") }
+  val report = mapOf("bomFormat" to "CycloneDX", "specVersion" to "1.5", "version" to 1, "components" to components)
+  output.get().asFile.apply { parentFile.mkdirs(); writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(report))) }
+  check(components.isNotEmpty()) { "Empty Android runtime inventory" }
+ }
+}
