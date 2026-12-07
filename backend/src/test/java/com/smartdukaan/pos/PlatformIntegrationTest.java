@@ -51,6 +51,9 @@ class PlatformIntegrationTest {
   }
 
   @Autowired
+  org.springframework.transaction.PlatformTransactionManager transactions;
+
+  @Autowired
   MockMvc mvc;
 
   @Autowired
@@ -1038,5 +1041,48 @@ class PlatformIntegrationTest {
         shop.business()
       )
     ).isZero();
+  }
+
+  @Test
+  void concurrentBootstrapCreatesOnlyOneAdministrator() throws Exception {
+    db.execute(
+      "truncate audit_logs,sessions,login_attempts,subscriptions,users,branches,businesses cascade"
+    );
+    var config = new SecurityConfig();
+    var first = config.bootstrap(
+      db,
+      encoder,
+      transactions,
+      "bootstrap-a@example.test",
+      PASSWORD
+    );
+    var second = config.bootstrap(
+      db,
+      encoder,
+      transactions,
+      "bootstrap-b@example.test",
+      PASSWORD
+    );
+    try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      for (var result : executor.invokeAll(
+        List.<java.util.concurrent.Callable<Void>>of(
+          () -> {
+            first.run(null);
+            return null;
+          },
+          () -> {
+            second.run(null);
+            return null;
+          }
+        )
+      ))
+        result.get();
+    }
+    assertThat(
+      db.queryForObject(
+        "select count(*) from users where role='SUPER_ADMIN'",
+        Integer.class
+      )
+    ).isEqualTo(1);
   }
 }

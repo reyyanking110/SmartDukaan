@@ -109,29 +109,34 @@ class SecurityConfig {
   ApplicationRunner bootstrap(
     JdbcTemplate db,
     BCryptPasswordEncoder encoder,
+    org.springframework.transaction.PlatformTransactionManager transactions,
     @Value("${app.bootstrap-email}") String email,
     @Value("${app.bootstrap-password}") String password
   ) {
-    return args -> {
-      if (
-        !email.isBlank() &&
-        db.queryForObject(
-          "select count(*) from users where role='SUPER_ADMIN'",
-          Integer.class
-        ) == 0
-      ) {
-        if (password.length() < 16) throw new IllegalArgumentException(
-          "Bootstrap password must be at least 16 characters"
-        );
-        db.update(
-          "insert into users(id,email,name,password_hash,role,must_change_password) values(?,?,?,?,'SUPER_ADMIN',true)",
-          UUID.randomUUID(),
-          email.toLowerCase(Locale.ROOT).trim(),
-          "Platform administrator",
-          encoder.encode(password)
-        );
-      }
-    };
+    return args ->
+      new org.springframework.transaction.support.TransactionTemplate(
+        transactions
+      ).executeWithoutResult(transaction -> {
+        db.queryForList("select pg_advisory_xact_lock(758135091)");
+        if (
+          !email.isBlank() &&
+          db.queryForObject(
+            "select count(*) from users where role='SUPER_ADMIN'",
+            Integer.class
+          ) == 0
+        ) {
+          if (password.length() < 16) throw new IllegalArgumentException(
+            "Bootstrap password must be at least 16 characters"
+          );
+          db.update(
+            "insert into users(id,email,name,password_hash,role,must_change_password) values(?,?,?,?,'SUPER_ADMIN',true)",
+            UUID.randomUUID(),
+            email.toLowerCase(Locale.ROOT).trim(),
+            "Platform administrator",
+            encoder.encode(password)
+          );
+        }
+      });
   }
 }
 

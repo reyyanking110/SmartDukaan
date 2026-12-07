@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App";
+import { rememberIdentity, offlineIdentity } from "./features/retail/offline";
 const response = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status });
 const admin = {
@@ -157,5 +158,20 @@ describe("workspace access", () => {
         }),
       }),
     );
+  });
+  it("does not restore a cached identity after the server has rejected its session", async () => {
+    await rememberIdentity({
+      ...admin,
+      id: "revoked-owner",
+      role: "OWNER",
+      businessId: "revoked-business",
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(response({ message: "Session revoked" }, 401)),
+    );
+    render(<App />);
+    await screen.findByRole("heading", { name: "Welcome back." });
+    expect(await offlineIdentity()).toBeNull();
   });
 });
