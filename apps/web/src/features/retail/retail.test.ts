@@ -13,7 +13,7 @@ import {
   offlineIdentity,
 } from "./offline";
 import type { QueuedSale } from "./offline";
-import { escPos } from "./escpos";
+import { escPos, writeUsbBytes } from "./escpos";
 const product: Product = {
   id: "rice",
   name: "Rice",
@@ -90,6 +90,28 @@ describe("billing decimals", () => {
     const text = new TextDecoder().decode(bytes);
     expect(text).toContain("Shop?p?");
     expect(bytes[0]).toBe(27);
+  });
+});
+describe("USB transport contract (mock, not physical hardware)", () => {
+  it("retries short successful writes without dropping receipt bytes", async () => {
+    const sent: number[] = [];
+    await writeUsbBytes(
+      async (bytes) => {
+        const n = Math.min(3, bytes.length);
+        sent.push(...bytes.slice(0, n));
+        return { status: "ok", bytesWritten: n };
+      },
+      new Uint8Array([1, 2, 3, 4, 5, 6, 7]),
+    );
+    expect(sent).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+  it("rejects stalled printer writes instead of hanging or reporting success", async () => {
+    await expect(
+      writeUsbBytes(
+        async () => ({ status: "ok", bytesWritten: 0 }),
+        new Uint8Array([1]),
+      ),
+    ).rejects.toThrow("no progress");
   });
 });
 describe("durable offline queue", () => {

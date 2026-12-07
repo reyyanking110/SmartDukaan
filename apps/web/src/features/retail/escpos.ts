@@ -28,3 +28,27 @@ export function setPrinter(printer: PrinterSink | null) {
   activePrinter?.close();
   activePrinter = printer;
 }
+
+/** A successful USB transfer may still be short; never drop the remaining bytes. */
+export async function writeUsbBytes(
+  transfer: (
+    bytes: Uint8Array,
+  ) => Promise<{ status: string; bytesWritten: number }>,
+  bytes: Uint8Array,
+) {
+  let offset = 0;
+  while (offset < bytes.length) {
+    const chunk = bytes.slice(offset, offset + 1024);
+    const result = await transfer(chunk);
+    if (
+      result.status !== "ok" ||
+      !Number.isInteger(result.bytesWritten) ||
+      result.bytesWritten <= 0 ||
+      result.bytesWritten > chunk.length
+    )
+      throw new Error(
+        "Printer transfer failed or made no progress. Inspect the physical receipt before retrying.",
+      );
+    offset += result.bytesWritten;
+  }
+}

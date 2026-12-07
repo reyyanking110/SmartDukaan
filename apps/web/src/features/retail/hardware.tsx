@@ -20,7 +20,10 @@ interface UsbDevice {
   selectConfiguration(n: number): Promise<void>;
   claimInterface(n: number): Promise<void>;
   selectAlternateInterface(n: number, setting: number): Promise<void>;
-  transferOut(endpoint: number, data: Uint8Array): Promise<{ status: string }>;
+  transferOut(
+    endpoint: number,
+    data: Uint8Array,
+  ): Promise<{ status: string; bytesWritten: number }>;
   close(): Promise<void>;
 }
 interface BleCharacteristic {
@@ -37,7 +40,7 @@ interface BleDevice {
     disconnect(): void;
   };
 }
-import { escPos, getPrinter, setPrinter } from "./escpos";
+import { escPos, getPrinter, setPrinter, writeUsbBytes } from "./escpos";
 import type { PrinterSink } from "./escpos";
 export function HardwarePanel() {
   const [status, setStatus] = useState(""),
@@ -95,14 +98,10 @@ export function HardwarePanel() {
       choose({
         name: device.productName || "USB printer",
         write: async (bytes) => {
-          for (let i = 0; i < bytes.length; i += 1024) {
-            const result = await device.transferOut(
-              endpoint.endpointNumber,
-              bytes.slice(i, i + 1024),
-            );
-            if (result.status !== "ok")
-              throw new Error("Printer rejected the data.");
-          }
+          await writeUsbBytes(
+            (chunk) => device.transferOut(endpoint.endpointNumber, chunk),
+            bytes,
+          );
         },
         close: () => void device.close(),
       });
