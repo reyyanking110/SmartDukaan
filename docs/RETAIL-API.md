@@ -27,3 +27,11 @@ Browser camera decoding uses ZXing and requires HTTPS/camera consent. HID scanne
 ## Test limitations
 
 Browser fixtures test client behavior, not Spring transport or a production database. Embedded PostgreSQL CI integration tests exercise actual server code. Full deployed cross-client acceptance, large-data pagination/performance and fiscal/report certification remain release gates.
+
+## Release audit contract clarifications
+
+- Idempotency replay requires the original operation actor, not merely the same business and request key.
+- Cashier-created customers must have zero credit limit; a privileged credit approval is required before debt can be extended.
+- `reports/summary.net_sales` now excludes collected tax after return reversals. Gross `sales`/`returned` remain tax-inclusive; `sales_tax`/`returned_tax` identify their tax portions. Gross and operating profit use tax-exclusive net revenue.
+- V4 purchase `method` preserves initial tender. Historical NULL is unknown, not a synthetic CASH classification.
+- Customer/supplier balances and ledgers are business-wide shared records; branch authorization on a payment controls where the payment is recorded, not invoice-level allocation. This is not a statutory general-ledger/statement reconciliation API.

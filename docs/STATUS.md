@@ -40,3 +40,19 @@ Financial totals and permissions are validated server-side; credit is a receivab
 ## Build artifacts
 
 [Successful verification run](https://github.com/reyyanking110/SmartDukaan/actions/runs/47709779478) publishes `smart-dukaan-android-builds` (20,331,739-byte archive, artifact ID `16012319788`), containing debug/release APK outputs and unit-test reports. The release is unsigned without signing secrets; the default API hostname is intentionally invalid. This sandbox cannot download the artifact because the redirected blob host is outside its network allowlist; download it from GitHub Actions. Do not represent this as a configured production APK.
+
+## Final release-readiness audit update
+
+**Decision: NO-GO for production.** [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) supersedes historical checkpoint wording where it conflicts. [DEPLOYMENT.md](DEPLOYMENT.md) is the consolidated runbook; no live deployment or restore is claimed.
+
+Audit fixes committed: paid-credit refunds/negative debt prevention; tax-exclusive profit and cumulative return tax; purchase tender retention (new Flyway V4); actor-bound idempotency replay; stale offline identity clearing; serialized administrator bootstrap; cashier credit-limit authorization; WebUSB short-write handling; generated deployment cache/HSTS policy. Existing workflows are preserved; no test was disabled.
+
+Latest local rerun: **27 frontend/unit, 11 PGlite, 2 deployment tests pass**, TypeScript/Vite build passes, lint has zero warnings/errors, **4 production-browser fixture tests pass**. npm audit reports zero advisories. Backup shell syntax passes, not a real backup/restore. Local Maven/Gradle attempts still fail TLS artifact downloads; CI is used for those toolchains. Docker/adb/pg_dump/age are not installed.
+
+The current Spring suite has **19 integration + 3 decimal + 2 idempotency-hash tests**, including paid-credit refund, another-actor replay rejection, split bank/cash/expense/profit, subscription expiry, bank purchase method, concurrent bootstrap and fractional tax returns. Current audited CI run results will be appended after completion, rather than inferred from previous green runs.
+
+Cloud metadata was read only. Supabase returned existing projects, none explicitly approved/selected as this app's production database. Vercel search `dukaan` returned no project in the queried scope. No cloud project, credentials, schema, deployment, signing key or backup was created/changed.
+
+PR #1 is already merged (verified with GitHub); audit fixes are on the existing `arena/9c52b242-smartdukaan` branch and need a new PR for outstanding commits. The final delivery response records that PR and exact final commit.
+
+Audit CI run [47794363813](https://github.com/reyyanking110/SmartDukaan/actions/runs/47794363813) is green on `dce8d46`: web/database, browser/PWA, Spring/PostgreSQL and Android. This includes fractional tax reversals and cashier credit authorization. The subsequent `fbb0dd9` adds cross-JVM canonical/legacy idempotency-hash coverage and needs its own final verification below.
