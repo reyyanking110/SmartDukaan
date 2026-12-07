@@ -1337,4 +1337,106 @@ class PlatformIntegrationTest {
       live("GET", "/admin/overview", owner, null).statusCode()
     ).isEqualTo(403);
   }
+
+  @Test
+  void ownerProvisionedManagerCanOperateOnlyAssignedBranch() throws Exception {
+    Shop shop = shop("manager-owner@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "2");
+    var employee = send(
+      "POST",
+      "/employees",
+      shop.session(),
+      Map.of(
+        "name",
+        "Synthetic manager",
+        "email",
+        "provisioned-manager@example.test",
+        "role",
+        "MANAGER",
+        "branchId",
+        shop.branch()
+      ),
+      null
+    )
+      .andExpect(status().isCreated())
+      .andReturn()
+      .getResponse();
+    String temporary = json
+      .readTree(employee.getContentAsString())
+      .get("temporaryPassword")
+      .asText();
+    Session manager = login("provisioned-manager@example.test", temporary);
+    send(
+      "POST",
+      "/auth/password",
+      manager,
+      Map.of("currentPassword", temporary, "newPassword", PASSWORD),
+      null
+    ).andExpect(status().isOk());
+    manager = login("provisioned-manager@example.test", PASSWORD);
+    UUID device = UUID.randomUUID();
+    send(
+      "POST",
+      "/devices",
+      manager,
+      Map.of("id", device, "name", "Synthetic manager device"),
+      null
+    ).andExpect(status().isOk());
+    Shop managed = new Shop(manager, shop.business(), shop.branch(), device);
+    opening(managed, p, "1");
+    send(
+      "POST",
+      "/sales",
+      manager,
+      sale(managed, p, "1"),
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+    send("GET", "/employees", manager, null, null).andExpect(
+      status().isForbidden()
+    );
+    UUID other = UUID.randomUUID();
+    db.update(
+      "insert into branches(id,business_id,name) values(?,?,'Synthetic other branch')",
+      other,
+      shop.business()
+    );
+    send("GET", "/products?branchId=" + other, manager, null, null).andExpect(
+      status().isForbidden()
+    );
+  }
+
+  @Test
+  void stagingGuardAcceptsRestrictedRoleAndRejectsSchemaCreatePrivilege() {
+    new org.springframework.transaction.support.TransactionTemplate(
+      transactions
+    ).executeWithoutResult(status -> {
+      String role = "guard_" + UUID.randomUUID().toString().replace("-", "");
+      String schema = "schema_" + UUID.randomUUID().toString().replace("-", "");
+      db.execute(
+        "create role " +
+          role +
+          " nologin nosuperuser nocreatedb nocreaterole nobypassrls"
+      );
+      db.execute("create schema " + schema);
+      db.execute("grant usage on schema " + schema + " to " + role);
+      db.execute("set local role " + role);
+      db.execute("set local search_path=" + schema);
+      var guard = new StagingGuard().verifyStagingDatabase(
+        db,
+        "jdbc:postgresql://db.example.test/dukaan?sslmode=verify-full",
+        role,
+        "synthetic_migrator",
+        schema
+      );
+      guard.afterSingletonsInstantiated();
+      db.execute("reset role");
+      db.execute("grant create on schema " + schema + " to " + role);
+      db.execute("set local role " + role);
+      assertThatThrownBy(guard::afterSingletonsInstantiated)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("excessive");
+      status.setRollbackOnly();
+    });
+  }
 }
