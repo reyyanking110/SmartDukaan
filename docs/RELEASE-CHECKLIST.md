@@ -114,3 +114,9 @@ See [FINAL-POST-UPGRADE-REVIEW.md](FINAL-POST-UPGRADE-REVIEW.md) for scope, endp
 - [ ] All operational release blockers in the final review, including historical snapshot restore/upgrade drill and real hosted/device acceptance. Source compatibility is not exhaustive live acceptance.
 
 This review changes documentation only. It neither authorizes deployment nor claims unperformed tests passed.
+
+## Authorized PR #3 merge and post-merge preparation
+
+The operator authorized merge only after green current-head checks and final diff review. No deployment or destructive database operation is authorized. Verification now also supports explicit manual reruns; security scans run on main pushes as well as pull requests. A startup-only failure on the documentation head was not accepted as a green check; fresh current-head runs are required before merging.
+
+Android staging preparation remains fail-closed: `assembleStaging` requires external signing configuration and an approved HTTPS API. Do not generate keys, substitute a debug signer or publish the reference release as staging. Intended signed artifact is `smart-dukaan-signed-staging`, containing `app-staging.apk`, `signature.txt` and `app-staging.apk.sha256`. Until approved variables/secrets exist and the protected manual workflow succeeds, there is **no staging APK artifact**. Existing unsigned reference APKs are not a staging release.
