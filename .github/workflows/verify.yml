@@ -88,6 +88,14 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest --stacktrace 2>&1 | tee android-build.log
+      - name: Verify staging refuses absent signing material
+        working-directory: apps/android
+        run: |
+          if ./gradlew :app:preStagingBuild > staging-guard.log 2>&1; then
+            echo 'Staging unexpectedly accepted missing signing configuration'
+            exit 1
+          fi
+          grep -q 'Staging requires all four externally supplied ANDROID signing variables' staging-guard.log
       - name: Publish Android build diagnostics
         if: failure()
         working-directory: apps/android
