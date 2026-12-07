@@ -20,12 +20,16 @@ The [release-readiness audit and checklist](docs/RELEASE-CHECKLIST.md) records e
 
 ### Evidence and limits
 
-- Latest local audit: **27 frontend/unit tests, 11 embedded PostgreSQL checks, 2 deployment configuration tests**, web build and lint pass.
+- Latest local audit: **27 frontend/unit tests, 11 embedded PostgreSQL checks, 2 deployment configuration tests, 2 staging upgrade/ingress checks**, web build and lint pass.
 - **4 production-browser tests pass against API fixtures**, including offline invoice reload/reconnect and one upload; not a deployed full-stack test.
-- Spring CI uses real embedded PostgreSQL/MockMvc, not browser mocks. Current suite: 19 integration + 3 decimal + 2 idempotency-hash tests. Check the audited commit's result in STATUS.md.
+- Spring CI uses real embedded PostgreSQL/MockMvc, not browser mocks. Current suite: 23 integration + 9 focused unit tests. Check the audited commit's result in STATUS.md.
 - Android debug/release builds, fatal release lint and JVM unit tests have passed CI. CI artifacts have an invalid placeholder API endpoint and no production release signature unless explicitly configured.
 - No physical hardware, Android installation/process-death instrumentation, managed deployment, penetration/load test or successful backup restore is claimed.
 - npm audit reports zero advisories; Maven/Gradle/container dependency vulnerability scanning remains a separate gate.
+
+## Controlled staging preparation
+
+See [staging acceptance and signed-build procedure](docs/STAGING-ACCEPTANCE.md). Functional staging-preparation CI passes; security scanning still reports two CRITICAL Spring WebMVC findings, so staging exposure is blocked. Approved endpoint/database/MFA configuration and external signing secrets have not been supplied. No deployment or signed staging APK is claimed.
 
 ## Local development
 
@@ -93,3 +97,5 @@ docs/                      Audit/checklist, status, security, API and deployment
 ## Remaining scope
 
 Administrator MFA/recovery, Urdu/RTL, statutory general ledger/fiscal certification, bank-statement reconciliation, supplier returns, platform payment revenue accounting, license/support administration, comprehensive conflict resolution, automated off-site backup/restore drills, observability rollout, signed/configured mobile distribution and physical compatibility certification remain incomplete/unverified. Shared customers/suppliers and balances are business-wide, not branch-private. Branch/device quotas and active subscription checks are enforced; this is not a complete feature-entitlement billing engine.
+
+**WebMVC security update:** The earlier two-Critical WebMVC 6.2.19 snapshot is superseded by the coordinated Boot 4.0.10/Framework 7.0.11 remediation. Code verification `47896692985` and all four security gates `47896693043` pass on `c860ec9`; see [dependency upgrade report](docs/DEPENDENCY-UPGRADE-REPORT.md) for exact evidence, scope and final-commit rerun requirements. External configuration, independent review and live/device acceptance remain release blockers; no deployment has been performed.

@@ -77,3 +77,46 @@ Use the final green audit run in STATUS.md for the preferred artifact. Download 
 ## Release procedure
 
 Follow DEPLOYMENT.md in order. Do not merge an unverified commit, erase pending data, bypass fatal lint/tests, disable integrity triggers, run migrations on an unapproved database or treat an unsigned placeholder-endpoint APK as deployable. Release owner must attach evidence and approve every unchecked gate before changing the NO-GO decision.
+
+## Controlled staging preparation update
+
+New implementation is documented in [STAGING-ACCEPTANCE.md](STAGING-ACCEPTANCE.md) and the staging section of DEPLOYMENT.md. V1–V4 are preserved. Prepared: separate fail-closed signed staging variant/workflow, TLS/permission-enforcing backend profile, private-gateway MFA/rate-limit template, allowlisted JSON request telemetry, disabled-by-default audited operator recovery, synthetic schema-upgrade and real-HTTP onboarding tests, and dependency/image scan workflow.
+
+These are not equivalent to completed release gates. Still blocked: approved staging hostname/database/CA/network; supplied protected signing secrets/certificate fingerprint; actual signed APK/signature/checksum; device installs/upgrades and hardware; configured/verified MFA provider; live least-privilege PostgreSQL/HTTPS/ingress validation; installed-PWA and cross-client acceptance; independent security/Android dependency scans; backup restoration; monitoring and accountant/performance/a11y sign-off. Operator recovery does not replace a full secure break-glass/self-service recovery program. No production deployment is authorized.
+
+Staging scan admission also requires the **final** backend SBOM/image scans to pass after the Boot/Tomcat/Jackson/JDBC/runtime-OS remediation. Original HIGH/CRITICAL scan failures are recorded in STATUS.md. Do not use an older green functional build as evidence that its dependencies are clean. Native Android dependency vulnerability coverage and independent review remain open even if these backend scans pass.
+
+**Explicit current blocker:** the executed backend SBOM and built-image scans still report CRITICAL Spring WebMVC 6.2.19 findings `CVE-2026-47884` / `CVE-2026-47890` (scanner fixed version: 7.0.9). An approved compatible framework upgrade/backport and rescan is required before exposing staging. Boot 3.5.16 passing functional tests is not remediation for those findings. They remain failing gates, not accepted risk or ignored tests.
+
+Completed staging code verification: functional run [47800239825](https://github.com/reyyanking110/SmartDukaan/actions/runs/47800239825) passes all four jobs on `85069c1`, including absent-signing rejection. Security run [47800239745](https://github.com/reyyanking110/SmartDukaan/actions/runs/47800239745) remains failing on the explicit critical findings; npm audit passes. This split result is intentional evidence, not an all-green release claim. No staging or production deployment, signed staging APK, device installation or restore drill is claimed.
+
+### Spring WebMVC remediation review
+
+- [x] Vendor and GitHub advisories compared; exact baseline 6.2.19 falls within affected ranges.
+- [x] Enterprise 6.2.20 vs public 7.0.9+ availability documented; no unsupported Spring 7-on-Boot-3 override.
+- [x] Coordinated Boot 4 candidate includes Flyway, Security, servlet/test imports and Jackson compatibility adjustments.
+- [x] Added XSLT path rejection, SSE newline injection, legacy password and decimal/idempotency compatibility regressions.
+- [x] Added independently gated Gradle-resolved Android runtime scanning alongside Maven and image scans.
+- [x] Code CI `47896692985` and security scans `47896693043` pass all jobs on `c860ec9`; artifact identities and before/after outcomes recorded in DEPENDENCY-UPGRADE-REPORT.md. Final report/property-cleanup commit must also retain green checks.
+- [ ] Independent upgrade/security review and all external operational acceptance gates remain required; no deployment is authorized by a green scanner alone.
+
+The earlier WebMVC 6.2.19 critical-finding block is **historical**, superseded by the tested Boot 4/Framework 7 remediation above. Do not reopen staging just because these scanner gates pass: independent review and the existing signing, infrastructure and operational acceptance checkboxes remain mandatory.
+
+## Final post-upgrade review — approval pending
+
+See [FINAL-POST-UPGRADE-REVIEW.md](FINAL-POST-UPGRADE-REVIEW.md) for scope, endpoint/database compatibility, secret-scan triage and remaining gates.
+
+- [x] Reviewed `586a8b7`: all 56 application HTTP method/path pairs unchanged; auth/controller and client contracts preserved in source and tested scope.
+- [x] Confirmed V1–V4 byte-for-byte unchanged from merged baseline; synthetic upgrade/retention, existing PostgreSQL integration and legacy hash/password regressions pass.
+- [x] Reconfirmed final code CI `47898619704` and all security jobs `47898620495` SUCCESS on the same reviewed SHA; 37 backend tests remain enabled.
+- [x] Scanned tracked files and all unique text blobs in reviewed branch history; findings classified as synthetic tests or npm checksums, no real secret/signing-key finding identified.
+- [ ] Explicit human approval to merge PR #3 (still draft/open; not merged).
+- [ ] All operational release blockers in the final review, including historical snapshot restore/upgrade drill and real hosted/device acceptance. Source compatibility is not exhaustive live acceptance.
+
+This review changes documentation only. It neither authorizes deployment nor claims unperformed tests passed.
+
+## Authorized PR #3 merge and post-merge preparation
+
+The operator authorized merge only after green current-head checks and final diff review. No deployment or destructive database operation is authorized. Verification now also supports explicit manual reruns; security scans run on main pushes as well as pull requests. A startup-only failure on the documentation head was not accepted as a green check; fresh current-head runs are required before merging.
+
+Android staging preparation remains fail-closed: `assembleStaging` requires external signing configuration and an approved HTTPS API. Do not generate keys, substitute a debug signer or publish the reference release as staging. Intended signed artifact is `smart-dukaan-signed-staging`, containing `app-staging.apk`, `signature.txt` and `app-staging.apk.sha256`. Until approved variables/secrets exist and the protected manual workflow succeeds, there is **no staging APK artifact**. Existing unsigned reference APKs are not a staging release.

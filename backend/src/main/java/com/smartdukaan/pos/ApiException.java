@@ -42,4 +42,36 @@ class ApiException {
       )
     );
   }
+
+  @ExceptionHandler(org.springframework.web.ErrorResponseException.class)
+  ResponseEntity<?> framework(
+    org.springframework.web.ErrorResponseException e
+  ) {
+    return ResponseEntity.status(e.getStatusCode()).body(
+      java.util.Map.of("message", "Request rejected.")
+    );
+  }
+
+  @ExceptionHandler(Exception.class)
+  ResponseEntity<?> unexpected(Exception e) {
+    if (
+      e instanceof org.springframework.web.ErrorResponse response
+    ) return ResponseEntity.status(response.getStatusCode()).body(
+      java.util.Map.of("message", "Request rejected.")
+    );
+    // Do not pass exception text/stack traces: SQL failures can embed personal data.
+    org.slf4j.LoggerFactory.getLogger(ApiException.class)
+      .atError()
+      .addKeyValue("event", "request_failed")
+      .addKeyValue("errorType", e.getClass().getSimpleName())
+      .log(
+        "Request failed; inspect the request ID and monitored service health."
+      );
+    return ResponseEntity.internalServerError().body(
+      java.util.Map.of(
+        "message",
+        "The request could not be completed. Contact support with the request ID."
+      )
+    );
+  }
 }

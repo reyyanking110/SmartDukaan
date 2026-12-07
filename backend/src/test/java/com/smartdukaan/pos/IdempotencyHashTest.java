@@ -12,6 +12,17 @@ class IdempotencyHashTest {
   final RetailService service = new RetailService(null, null, json);
 
   @Test
+  void preservesPersistedJackson2DecimalAndHashContract() {
+    var payload = new LinkedHashMap<String, Object>();
+    payload.put("id", "customer");
+    payload.put("payment", Map.of("amount", new java.math.BigDecimal("10.00")));
+    // Literal pre-upgrade wire representation, not serialized by the candidate mapper.
+    String legacyWire = "{\"id\":\"customer\",\"payment\":{\"amount\":10.00}}";
+    assertThat(service.requestHashes("customer-payment", payload).iterator().next())
+      .isEqualTo(AuthController.hash("customer-payment:" + legacyWire));
+  }
+
+  @Test
   void canonicalHashSurvivesMapOrderChanges() throws Exception {
     var first = new LinkedHashMap<String, Object>();
     first.put("id", "customer");

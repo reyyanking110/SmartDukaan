@@ -1,0 +1,39 @@
+# Explicitly opt in with SPRING_PROFILES_ACTIVE=staging. No credentials/default DB.
+server:
+  shutdown: graceful
+  tomcat:
+    max-http-form-post-size: 256KB
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USER}
+    password: ${DATABASE_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 10000
+  flyway:
+    user: ${MIGRATION_DATABASE_USER}
+    password: ${MIGRATION_DATABASE_PASSWORD}
+    default-schema: ${DATABASE_SCHEMA:dukaan}
+    schemas: ${DATABASE_SCHEMA:dukaan}
+    create-schemas: false
+    clean-disabled: true
+    baseline-on-migrate: false
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    org.springframework.jdbc.core: OFF
+    org.springframework.web: WARN
+    org.postgresql: WARN
+app:
+  secure-cookie: true
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

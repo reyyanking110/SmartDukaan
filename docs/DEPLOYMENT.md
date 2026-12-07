@@ -92,3 +92,37 @@ Never point restore at the live database. Verify Flyway history, schema/constrai
 ## 6. Monitoring and go-live acceptance
 
 Configure provider health/availability/latency/5xx alerts, DB pool/storage/backup monitoring, stock conflict/blocked sync escalation and an on-call owner. Review log redaction; never log credentials, sessions, CSRF tokens, request financial/customer bodies or signing secrets. Current source does not provide a complete monitoring/alerting deployment. Apply edge rate/body-size limits, secret rotation and retention jobs. Complete security/accountant/hardware/manual load acceptance in RELEASE-CHECKLIST.md, then obtain explicit release approval. CI alone is not a go-live decision.
+
+## Controlled staging preparation (supersedes generic staging assumptions)
+
+No target has been provisioned or deployed. Use [STAGING-ACCEPTANCE.md](STAGING-ACCEPTANCE.md) for signing secrets, exact manual APK workflow and device/upgrade evidence. Do not use a production signing key or database for synthetic acceptance.
+
+### Backend profile and permissions
+
+Opt in with `SPRING_PROFILES_ACTIVE=staging`. `application-staging.yml` requires all DB settings (no credential defaults), separate `MIGRATION_DATABASE_USER`/`MIGRATION_DATABASE_PASSWORD`, `DATABASE_SCHEMA` (default `dukaan`), verified PostgreSQL TLS, graceful shutdown and a bounded connection pool. Supply a JDBC URL containing `sslmode=verify-full` and `currentSchema=dukaan` (or the approved schema), plus a mounted trusted CA via `sslrootcert` if needed. The schema must already exist: Flyway schema auto-creation is disabled. V1–V4 remain unmodified.
+
+Pre-provision external role credentials in the secret manager; the operator-reviewed `infrastructure/staging/permissions.sql` grants schema usage, table CRUD and sequence usage, not schema ownership/CREATE/TRUNCATE. Execute it as the approved DBA with `psql -v migration_role=APPROVED_MIGRATOR -v runtime_role=APPROVED_RUNTIME -v schema=APPROVED_SCHEMA -f infrastructure/staging/permissions.sql`. Identifiers are placeholders, not accounts to invent. Confirm roles are distinct, non-superuser, NOCREATEDB/NOCREATEROLE/NOBYPASSRLS and the runtime has no inherited administrative membership. The startup guard checks TLS settings, matching runtime/migration schema, role attributes and absence of runtime CREATE privilege. It does not independently audit all inherited privileges or provider networking.
+
+Migration credentials are necessarily available to Flyway in the application process in this profile; for stronger isolation run migrations as a separate protected deployment job and review an alternative runtime-only profile. Do not give either identity public Data API access. Clean/upgrade synthetic SQL tests are not evidence of a managed TLS/least-privilege deployment.
+
+### HTTPS, rate limits and administrator MFA boundary
+
+`infrastructure/staging/nginx.conf.template` and `staging-api-proxy.conf` are a reviewed starting template, not deployed infrastructure. Render only `STAGING_HOST`, retain nginx `$variables`, supply real TLS certificates and private `api:8080`/`oauth2-proxy:4180` services. Mount the proxy include at `/etc/nginx/staging-api-proxy.conf`, web assets at `/srv/dukaan-web` and TLS files at the referenced secret paths. Keep the backend origin inaccessible except through this gateway. Validate with `nginx -t` in the target environment before serving traffic.
+
+The template sets HTTPS, body limits, login/API rate limits (429), API no-store and SW revalidation. `/api/v1/admin/` uses `auth_request`; absent/failed identity-gateway authentication fails closed. Configure the **approved external provider** to require actual MFA/AMR/ACR and an administrator group, test bypass attempts and block direct-origin access. OAuth login alone is NOT MFA. No OIDC provider, cookie keys, TLS certificates, DNS or firewall was configured here. This is not application-native MFA. If using Vercel, its API origin must route through the reviewed security boundary; the rewrite generator alone does not enforce admin MFA/rate limits.
+
+Health probe remains `/api/v1/health` (database SELECT); JSON request telemetry includes generated `X-Request-ID`, status and duration, never request paths/bodies/headers/identities. The staging profile uses structured console logs; unexpected controller failures use a generic response and error class, not raw SQL/exception text. Restrict framework/ingress diagnostic logs and add alerting/retention externally; allowlisted request telemetry is not a guarantee that every library/startup/provider log is redacted.
+
+### Operator-assisted recovery
+
+Recovery is disabled unless `CREDENTIAL_RECOVERY_ENABLED=true`. Enable only AFTER validating the administrator MFA/private-origin boundary. An independently authenticated super-admin may `POST /api/v1/admin/users/{id}/credentials` with `temporaryPassword` (externally supplied, 16–200 characters) and a nonempty reason; the response is 204 with no credentials. The endpoint hashes through the existing encoder, forces password replacement, revokes all target sessions and appends a recovery audit event without the password/free-text reason. Self-reset through this endpoint is forbidden. Verify identity out-of-band and deliver through an approved secret channel. This does not implement public email recovery, second-admin enrollment, compromised-admin recovery or a complete break-glass process. Never put the body in shell history/logs or send credentials through chat.
+
+### Dependency scanning
+
+`.github/workflows/security-audit.yml` adds npm auditing, backend CycloneDX SBOM/Trivy HIGH/CRITICAL gating and a backend image scan. It is manual or triggered by dependency/build-file PR changes and never deploys. Scan execution/results must be checked; unavailable vulnerability databases or findings block the scan, not count as success. Android transitive vulnerability coverage, licensing, image pinning and supply-chain policy remain additional gates.
+
+**Current staging admission decision:** do NOT expose or deploy this candidate yet. Functional CI `47800239825` is green, but security CI `47800239745` still blocks on two CRITICAL Spring WebMVC 6.2.19 findings. Complete an approved compatible framework remediation and clean rescan in addition to supplying/validating the external configuration above. No signed staging artifact exists; only reference CI APKs were produced. Preparing this runbook is not authorization for production deployment.
+
+**WebMVC security update:** The earlier two-Critical WebMVC 6.2.19 snapshot is superseded by the coordinated Boot 4.0.10/Framework 7.0.11 remediation. Code verification `47896692985` and all four security gates `47896693043` pass on `c860ec9`; see [dependency upgrade report](DEPENDENCY-UPGRADE-REPORT.md) for exact evidence, scope and final-commit rerun requirements. External configuration, independent review and live/device acceptance remain release blockers; no deployment has been performed.
+
+Final review/approval gate: [FINAL-POST-UPGRADE-REVIEW.md](FINAL-POST-UPGRADE-REVIEW.md). Code `586a8b7` has green final functional/security runs `47898619704` / `47898620495`; PR #3 remains draft and unmerged. Require human approval plus all staging infrastructure, historical restore/upgrade, signing, live/device and operational checks before deployment. No environment has been deployed by this review.

@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -21,10 +21,12 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(
+  webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
   properties = {
     "app.bootstrap-email=",
     "app.bootstrap-password=",
     "app.secure-cookie=false",
+    "app.credential-recovery-enabled=true",
   }
 )
 @AutoConfigureMockMvc
@@ -50,6 +52,9 @@ class PlatformIntegrationTest {
     r.add("spring.datasource.password", () -> "");
   }
 
+  @org.springframework.boot.test.web.server.LocalServerPort
+  int httpPort;
+
   @Autowired
   org.springframework.transaction.PlatformTransactionManager transactions;
 
@@ -64,6 +69,29 @@ class PlatformIntegrationTest {
 
   @Autowired
   ObjectMapper json;
+
+  @Test
+  void bootUpgradeRetainsJackson2AndRestOnlyApiSurface() {
+    var adapters = mvc.getDispatcherServlet().getWebApplicationContext()
+      .getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.class);
+    var jsonConverters = adapters.getMessageConverters().stream()
+      .filter(c -> c instanceof org.springframework.http.converter.json.MappingJackson2HttpMessageConverter)
+      .toList();
+    assertThat(jsonConverters).hasSize(1);
+    assertThat(((org.springframework.http.converter.json.MappingJackson2HttpMessageConverter) jsonConverters.getFirst())
+      .getObjectMapper()).isSameAs(json);
+    var mappings = mvc.getDispatcherServlet().getWebApplicationContext()
+      .getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+    var handlers = mappings.getHandlerMethods().values().stream()
+      .filter(h -> h.getBeanType().getPackageName().equals("com.smartdukaan.pos")).toList();
+    assertThat(handlers).isNotEmpty();
+    for (var handler : handlers) {
+      assertThat(org.springframework.core.annotation.AnnotatedElementUtils.hasAnnotation(
+        handler.getBeanType(), org.springframework.web.bind.annotation.RestController.class)).isTrue();
+      assertThat(handler.getMethod().getGenericReturnType().getTypeName())
+        .doesNotContain("SseEmitter", "ModelAndView", "FragmentsRendering", "ResponseBodyEmitter");
+    }
+  }
 
   static final String PASSWORD = "test-only-passphrase-2026";
 
@@ -1179,5 +1207,259 @@ class PlatformIntegrationTest {
       .andExpect(jsonPath("$.returned_tax").value(0.02))
       .andExpect(jsonPath("$.net_sales").value(0))
       .andExpect(jsonPath("$.gross_profit").value(0));
+  }
+
+  @Test
+  void operatorRecoveryRevokesSessionsAndRequiresPasswordReplacement() throws Exception {
+    Shop shop = shop("recovery@example.test");
+    UUID owner = db.queryForObject(
+      "select id from users where email='recovery@example.test'",
+      UUID.class
+    );
+    Session admin = login("admin@example.test", PASSWORD);
+    String replacement = "Synthetic-recovery-passphrase-2026";
+    send(
+      "POST",
+      "/admin/users/" + owner + "/credentials",
+      shop.session(),
+      Map.of(
+        "temporaryPassword",
+        replacement,
+        "reason",
+        "Synthetic verification"
+      ),
+      null
+    ).andExpect(status().isForbidden());
+    send(
+      "POST",
+      "/admin/users/" + owner + "/credentials",
+      admin,
+      Map.of(
+        "temporaryPassword",
+        replacement,
+        "reason",
+        "Synthetic verification"
+      ),
+      null
+    ).andExpect(status().isNoContent());
+    send("GET", "/auth/me", shop.session(), null, null).andExpect(
+      status().isUnauthorized()
+    );
+    Session recovered = login("recovery@example.test", replacement);
+    send("GET", "/auth/me", recovered, null, null)
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.mustChangePassword").value(true));
+    send(
+      "GET",
+      "/products?branchId=" + shop.branch(),
+      recovered,
+      null,
+      null
+    ).andExpect(status().isForbidden());
+    assertThat(
+      db.queryForObject(
+        "select count(*) from audit_logs where action='CREDENTIAL_RECOVERY'",
+        Integer.class
+      )
+    ).isEqualTo(1);
+    assertThat(
+      db.queryForObject(
+        "select password_hash from users where id=?",
+        String.class,
+        owner
+      )
+    ).doesNotContain(replacement);
+  }
+
+  java.net.http.HttpResponse<String> live(
+    String method,
+    String path,
+    Session session,
+    Object body
+  ) throws Exception {
+    var builder = java.net.http.HttpRequest.newBuilder(
+      java.net.URI.create("http://127.0.0.1:" + httpPort + "/api/v1" + path)
+    ).timeout(java.time.Duration.ofSeconds(15));
+    if (session != null) builder
+      .header(
+        "Cookie",
+        session.cookie().getName() + "=" + session.cookie().getValue()
+      )
+      .header("X-CSRF-Token", session.csrf());
+    builder.method(
+      method,
+      body == null
+        ? java.net.http.HttpRequest.BodyPublishers.noBody()
+        : java.net.http.HttpRequest.BodyPublishers.ofString(
+            json.writeValueAsString(body)
+          )
+    );
+    if (body != null) builder.header("Content-Type", "application/json");
+    return java.net.http.HttpClient.newHttpClient().send(
+      builder.build(),
+      java.net.http.HttpResponse.BodyHandlers.ofString()
+    );
+  }
+
+  Session liveLogin(String email, String password) throws Exception {
+    var response = live(
+      "POST",
+      "/auth/login",
+      null,
+      Map.of("email", email, "password", password)
+    );
+    assertThat(response.statusCode()).isEqualTo(200);
+    String token = response
+      .headers()
+      .firstValue("set-cookie")
+      .orElseThrow()
+      .split(";", 2)[0]
+      .substring("sd_session=".length());
+    return new Session(
+      new Cookie("sd_session", token),
+      json.readTree(response.body()).get("csrfToken").asText()
+    );
+  }
+
+  @Test
+  void actualHttpOnboardingHealthCookiesAndForcedChangeWork() throws Exception {
+    var health = live("GET", "/health", null, null);
+    assertThat(health.statusCode()).isEqualTo(200);
+    assertThat(
+      health.headers().firstValue("X-Request-ID").orElseThrow()
+    ).matches("[0-9a-f-]{36}");
+    Session admin = liveLogin("admin@example.test", PASSWORD);
+    var created = live(
+      "POST",
+      "/admin/businesses",
+      admin,
+      business("http-owner@example.test")
+    );
+    assertThat(created.statusCode()).isEqualTo(201);
+    String temporary = json
+      .readTree(created.body())
+      .get("temporaryPassword")
+      .asText();
+    Session owner = liveLogin("http-owner@example.test", temporary);
+    assertThat(live("GET", "/branches", owner, null).statusCode()).isEqualTo(
+      403
+    );
+    assertThat(
+      live(
+        "POST",
+        "/auth/password",
+        owner,
+        Map.of("currentPassword", temporary, "newPassword", PASSWORD)
+      ).statusCode()
+    ).isEqualTo(200);
+    owner = liveLogin("http-owner@example.test", PASSWORD);
+    assertThat(live("GET", "/branches", owner, null).statusCode()).isEqualTo(
+      200
+    );
+    assertThat(
+      live("GET", "/admin/overview", owner, null).statusCode()
+    ).isEqualTo(403);
+  }
+
+  @Test
+  void ownerProvisionedManagerCanOperateOnlyAssignedBranch() throws Exception {
+    Shop shop = shop("manager-owner@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "2");
+    var employee = send(
+      "POST",
+      "/employees",
+      shop.session(),
+      Map.of(
+        "name",
+        "Synthetic manager",
+        "email",
+        "provisioned-manager@example.test",
+        "role",
+        "MANAGER",
+        "branchId",
+        shop.branch()
+      ),
+      null
+    )
+      .andExpect(status().isCreated())
+      .andReturn()
+      .getResponse();
+    String temporary = json
+      .readTree(employee.getContentAsString())
+      .get("temporaryPassword")
+      .asText();
+    Session manager = login("provisioned-manager@example.test", temporary);
+    send(
+      "POST",
+      "/auth/password",
+      manager,
+      Map.of("currentPassword", temporary, "newPassword", PASSWORD),
+      null
+    ).andExpect(status().isOk());
+    manager = login("provisioned-manager@example.test", PASSWORD);
+    UUID device = UUID.randomUUID();
+    send(
+      "POST",
+      "/devices",
+      manager,
+      Map.of("id", device, "name", "Synthetic manager device"),
+      null
+    ).andExpect(status().isOk());
+    Shop managed = new Shop(manager, shop.business(), shop.branch(), device);
+    opening(managed, p, "1");
+    send(
+      "POST",
+      "/sales",
+      manager,
+      sale(managed, p, "1"),
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+    send("GET", "/employees", manager, null, null).andExpect(
+      status().isForbidden()
+    );
+    UUID other = UUID.randomUUID();
+    db.update(
+      "insert into branches(id,business_id,name) values(?,?,'Synthetic other branch')",
+      other,
+      shop.business()
+    );
+    send("GET", "/products?branchId=" + other, manager, null, null).andExpect(
+      status().isForbidden()
+    );
+  }
+
+  @Test
+  void stagingGuardAcceptsRestrictedRoleAndRejectsSchemaCreatePrivilege() {
+    new org.springframework.transaction.support.TransactionTemplate(
+      transactions
+    ).executeWithoutResult(status -> {
+      String role = "guard_" + UUID.randomUUID().toString().replace("-", "");
+      String schema = "schema_" + UUID.randomUUID().toString().replace("-", "");
+      db.execute(
+        "create role " +
+          role +
+          " nologin nosuperuser nocreatedb nocreaterole nobypassrls"
+      );
+      db.execute("create schema " + schema);
+      db.execute("grant usage on schema " + schema + " to " + role);
+      db.execute("set local role " + role);
+      db.execute("set local search_path=" + schema);
+      var guard = new StagingGuard().verifyStagingDatabase(
+        db,
+        "jdbc:postgresql://db.example.test/dukaan?sslmode=verify-full",
+        role,
+        "synthetic_migrator",
+        schema
+      );
+      guard.afterSingletonsInstantiated();
+      db.execute("reset role");
+      db.execute("grant create on schema " + schema + " to " + role);
+      db.execute("set local role " + role);
+      assertThatThrownBy(guard::afterSingletonsInstantiated)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("excessive");
+      status.setRollbackOnly();
+    });
   }
 }
