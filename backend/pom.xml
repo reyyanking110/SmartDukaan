@@ -5,7 +5,6 @@
  <java.version>21</java.version>
  <!-- Retain the tested Jackson 2 wire/hash contract using Boot 4 compatibility support. -->
  <postgresql.version>42.7.15</postgresql.version>
- <jackson2-bom.version>2.21.9</jackson2-bom.version>
  </properties>
  <dependencies>
  <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-jackson2</artifactId></dependency>

@@ -61,3 +61,5 @@ Physical printer/scanner/drawer, staging HTTPS deployment, PWA installation, sig
 ### Current security admission failure
 
 The new scans executed, and Spring WebMVC 6.2.19 still has two scanner-reported CRITICAL findings (details in SECURITY.md). This blocks staging exposure even after endpoint/signing secrets are supplied. Keep testing synthetic data in isolated CI until compatible remediation and rescan pass. Signing a binary does not resolve a backend vulnerability.
+
+**WebMVC security update:** The earlier two-Critical WebMVC 6.2.19 snapshot is superseded by the coordinated Boot 4.0.10/Framework 7.0.11 remediation. Code verification `47896692985` and all four security gates `47896693043` pass on `c860ec9`; see [dependency upgrade report](DEPENDENCY-UPGRADE-REPORT.md) for exact evidence, scope and final-commit rerun requirements. External configuration, independent review and live/device acceptance remain release blockers; no deployment has been performed.

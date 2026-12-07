@@ -97,5 +97,7 @@ Completed staging code verification: functional run [47800239825](https://github
 - [x] Coordinated Boot 4 candidate includes Flyway, Security, servlet/test imports and Jackson compatibility adjustments.
 - [x] Added XSLT path rejection, SSE newline injection, legacy password and decimal/idempotency compatibility regressions.
 - [x] Added independently gated Gradle-resolved Android runtime scanning alongside Maven and image scans.
-- [ ] Confirm finalized code CI + scan results and artifact identities in DEPENDENCY-UPGRADE-REPORT.md (not an intermediate/cancelled run).
+- [x] Code CI `47896692985` and security scans `47896693043` pass all jobs on `c860ec9`; artifact identities and before/after outcomes recorded in DEPENDENCY-UPGRADE-REPORT.md. Final report/property-cleanup commit must also retain green checks.
 - [ ] Independent upgrade/security review and all external operational acceptance gates remain required; no deployment is authorized by a green scanner alone.
+
+The earlier WebMVC 6.2.19 critical-finding block is **historical**, superseded by the tested Boot 4/Framework 7 remediation above. Do not reopen staging just because these scanner gates pass: independent review and the existing signing, infrastructure and operational acceptance checkboxes remain mandatory.
