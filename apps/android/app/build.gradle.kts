@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
  id("com.android.application")
  id("org.jetbrains.kotlin.android")
@@ -10,7 +12,7 @@ val hasExternalSigning = signingVariables.all { !System.getenv(it).isNullOrBlank
 val stagingApi = providers.gradleProperty("STAGING_API_BASE_URL").orElse("https://configure-staging.invalid/api/v1/")
 fun safeStagingApi(): String {
  val value=stagingApi.get()
- val uri=java.net.URI(value)
+ val uri=URI(value)
  require(uri.scheme=="https" && uri.host!=null && !uri.host.endsWith(".invalid") && uri.host!="localhost" &&
    !uri.host.matches(Regex("[0-9.]+")) && !uri.host.contains(":") && uri.rawUserInfo==null && uri.rawQuery==null && uri.rawFragment==null && uri.path=="/api/v1/" && !value.contains('"') && !value.contains('\\')) {
   "STAGING_API_BASE_URL must be an approved HTTPS hostname ending in /api/v1/, without credentials/query/fragment"
