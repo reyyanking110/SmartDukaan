@@ -29,6 +29,43 @@ class RetailService {
     this.json = json;
   }
 
+  Set<String> requestHashes(String operation, Object request) {
+    try {
+      Set<String> hashes = new LinkedHashSet<>();
+      hashes.add(
+        AuthController.hash(
+          operation +
+            ":" +
+            json
+              .writer()
+              .with(
+                com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS
+              )
+              .writeValueAsString(request)
+        )
+      );
+      hashes.add(
+        AuthController.hash(operation + ":" + json.writeValueAsString(request))
+      );
+      // Historical party-payment hashes used Map.of(id,payment), whose order
+      // varies between JVM launches. Accept both legacy permutations unchanged.
+      if (request instanceof Map<?, ?> map && map.size() == 2) {
+        var entries = new ArrayList<>(map.entrySet());
+        Collections.reverse(entries);
+        Map<Object, Object> reverse = new LinkedHashMap<>();
+        for (var entry : entries) reverse.put(entry.getKey(), entry.getValue());
+        hashes.add(
+          AuthController.hash(
+            operation + ":" + json.writeValueAsString(reverse)
+          )
+        );
+      }
+      return hashes;
+    } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+      throw new IllegalArgumentException("Invalid transaction payload", e);
+    }
+  }
+
   Map<String, Object> once(
     UUID b,
     UUID key,
@@ -40,14 +77,8 @@ class RetailService {
       BAD_REQUEST,
       "Idempotency-Key is required."
     );
-    String hash;
-    try {
-      hash = AuthController.hash(
-        operation + ":" + json.writeValueAsString(request)
-      );
-    } catch (Exception e) {
-      throw new IllegalArgumentException();
-    }
+    Set<String> compatibleHashes = requestHashes(operation, request);
+    String hash = compatibleHashes.iterator().next();
     db.queryForList(
       "select pg_advisory_xact_lock(hashtextextended(?,0))",
       b + ":" + key
@@ -73,7 +104,7 @@ class RetailService {
         "Only the original actor may replay this transaction."
       );
       if (
-        !hash.equals(prior.getFirst().get("request_hash"))
+        !compatibleHashes.contains(prior.getFirst().get("request_hash"))
       ) throw new ResponseStatusException(
         CONFLICT,
         "Idempotency key was used for different data. Keep the original transaction unchanged."
