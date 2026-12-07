@@ -20,12 +20,16 @@ The [release-readiness audit and checklist](docs/RELEASE-CHECKLIST.md) records e
 
 ### Evidence and limits
 
-- Latest local audit: **27 frontend/unit tests, 11 embedded PostgreSQL checks, 2 deployment configuration tests**, web build and lint pass.
+- Latest local audit: **27 frontend/unit tests, 11 embedded PostgreSQL checks, 2 deployment configuration tests, 2 staging upgrade/ingress checks**, web build and lint pass.
 - **4 production-browser tests pass against API fixtures**, including offline invoice reload/reconnect and one upload; not a deployed full-stack test.
-- Spring CI uses real embedded PostgreSQL/MockMvc, not browser mocks. Current suite: 19 integration + 3 decimal + 2 idempotency-hash tests. Check the audited commit's result in STATUS.md.
+- Spring CI uses real embedded PostgreSQL/MockMvc, not browser mocks. Current suite: 23 integration + 9 focused unit tests. Check the audited commit's result in STATUS.md.
 - Android debug/release builds, fatal release lint and JVM unit tests have passed CI. CI artifacts have an invalid placeholder API endpoint and no production release signature unless explicitly configured.
 - No physical hardware, Android installation/process-death instrumentation, managed deployment, penetration/load test or successful backup restore is claimed.
 - npm audit reports zero advisories; Maven/Gradle/container dependency vulnerability scanning remains a separate gate.
+
+## Controlled staging preparation
+
+See [staging acceptance and signed-build procedure](docs/STAGING-ACCEPTANCE.md). Functional staging-preparation CI passes; security scanning still reports two CRITICAL Spring WebMVC findings, so staging exposure is blocked. Approved endpoint/database/MFA configuration and external signing secrets have not been supplied. No deployment or signed staging APK is claimed.
 
 ## Local development
 

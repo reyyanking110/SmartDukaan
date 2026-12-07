@@ -120,3 +120,5 @@ Recovery is disabled unless `CREDENTIAL_RECOVERY_ENABLED=true`. Enable only AFTE
 ### Dependency scanning
 
 `.github/workflows/security-audit.yml` adds npm auditing, backend CycloneDX SBOM/Trivy HIGH/CRITICAL gating and a backend image scan. It is manual or triggered by dependency/build-file PR changes and never deploys. Scan execution/results must be checked; unavailable vulnerability databases or findings block the scan, not count as success. Android transitive vulnerability coverage, licensing, image pinning and supply-chain policy remain additional gates.
+
+**Current staging admission decision:** do NOT expose or deploy this candidate yet. Functional CI `47800239825` is green, but security CI `47800239745` still blocks on two CRITICAL Spring WebMVC 6.2.19 findings. Complete an approved compatible framework remediation and clean rescan in addition to supplying/validating the external configuration above. No signed staging artifact exists; only reference CI APKs were produced. Preparing this runbook is not authorization for production deployment.

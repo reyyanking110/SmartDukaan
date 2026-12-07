@@ -57,3 +57,7 @@ Record device/OS, version codes, public certificate fingerprint, APK checksum, i
 For every run record: audited commit, approved environment label (not secrets), synthetic test IDs/invoice UUIDs, expected/actual totals, pass/fail, operator/date and log request IDs. No result may be marked passed because source exists or a previous unrelated CI run was green.
 
 Physical printer/scanner/drawer, staging HTTPS deployment, PWA installation, signed APK installation, off-site backup and restoration remain NOT VERIFIED until actually performed. Production remains NO-GO.
+
+### Current security admission failure
+
+The new scans executed, and Spring WebMVC 6.2.19 still has two scanner-reported CRITICAL findings (details in SECURITY.md). This blocks staging exposure even after endpoint/signing secrets are supplied. Keep testing synthetic data in isolated CI until compatible remediation and rescan pass. Signing a binary does not resolve a backend vulnerability.
