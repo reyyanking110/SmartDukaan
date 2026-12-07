@@ -191,6 +191,14 @@ class RetailController {
     UUID b = supplier
       ? access.stock()
       : access.tenant("OWNER", "MANAGER", "ACCOUNTANT", "CASHIER");
+    if (
+      !supplier &&
+      AuthController.actor().role().equals("CASHIER") &&
+      input.creditLimit().signum() != 0
+    ) throw new ResponseStatusException(
+      FORBIDDEN,
+      "A manager or finance user must approve customer credit limits."
+    );
     UUID id = UUID.randomUUID();
     if (supplier) db.update(
       "insert into suppliers(id,business_id,name,phone) values(?,?,?,?)",

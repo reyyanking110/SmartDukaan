@@ -528,7 +528,7 @@ export function ShopConsole({
           required: false,
           value: p?.phone || "",
         },
-        ...(kind === "customers"
+        ...(kind === "customers" && user.role !== "CASHIER"
           ? [
               {
                 name: "creditLimit",

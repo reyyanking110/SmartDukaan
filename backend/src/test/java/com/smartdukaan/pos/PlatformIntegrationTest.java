@@ -732,6 +732,20 @@ class PlatformIntegrationTest {
     Session cashier = login("cashier@example.test", PASSWORD);
     send(
       "POST",
+      "/customers",
+      cashier,
+      Map.of("name", "Unapproved credit", "phone", "", "creditLimit", "100000"),
+      null
+    ).andExpect(status().isForbidden());
+    send(
+      "POST",
+      "/customers",
+      cashier,
+      Map.of("name", "Cash customer", "phone", "", "creditLimit", "0"),
+      null
+    ).andExpect(status().isCreated());
+    send(
+      "POST",
       "/inventory/adjustments",
       cashier,
       Map.of(
@@ -1084,5 +1098,80 @@ class PlatformIntegrationTest {
         Integer.class
       )
     ).isEqualTo(1);
+  }
+
+  @Test
+  void fractionalReturnsReverseAllTaxWithoutInventingRevenue() throws Exception {
+    Shop shop = shop("tax-return@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "3");
+    db.update(
+      "update products set selling_price=0.05,tax_rate=10 where id=?",
+      p
+    );
+    var request = new LinkedHashMap<String, Object>(sale(shop, p, "3"));
+    request.put(
+      "items",
+      List.of(
+        Map.of(
+          "productId",
+          p,
+          "quantity",
+          "3",
+          "discount",
+          "0",
+          "expectedPrice",
+          "0.05",
+          "expectedTaxRate",
+          "10"
+        )
+      )
+    );
+    request.put(
+      "payments",
+      List.of(Map.of("method", "BANK", "amount", "0.17"))
+    );
+    UUID sale = UUID.randomUUID();
+    send("POST", "/sales", shop.session(), request, sale).andExpect(
+      status().isOk()
+    );
+    UUID item = db.queryForObject(
+      "select id from sale_items where sale_id=?",
+      UUID.class,
+      sale
+    );
+    for (int i = 0; i < 3; i++) send(
+      "POST",
+      "/returns",
+      shop.session(),
+      Map.of(
+        "saleId",
+        sale,
+        "reason",
+        "Fractional tax reversal",
+        "method",
+        "BANK",
+        "items",
+        List.of(Map.of("saleItemId", item, "quantity", "1", "restock", true))
+      ),
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+    String today = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString();
+    send(
+      "GET",
+      "/reports/summary?branchId=" +
+        shop.branch() +
+        "&from=" +
+        today +
+        "&to=" +
+        today,
+      shop.session(),
+      null,
+      null
+    )
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.returned_tax").value(0.02))
+      .andExpect(jsonPath("$.net_sales").value(0))
+      .andExpect(jsonPath("$.gross_profit").value(0));
   }
 }
