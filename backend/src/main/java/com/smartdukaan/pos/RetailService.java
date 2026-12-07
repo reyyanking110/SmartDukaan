@@ -58,6 +58,20 @@ class RetailService {
       key
     );
     if (!prior.isEmpty()) {
+      // Replays must not bypass device/branch checks inside the original action.
+      // Every committed operation writes its actor and reference to the audit trail.
+      if (
+        db.queryForObject(
+          "select count(*) from audit_logs where business_id=? and actor_id=? and details->>'reference'=?",
+          Integer.class,
+          b,
+          AuthController.actor().id(),
+          key.toString()
+        ) == 0
+      ) throw new ResponseStatusException(
+        FORBIDDEN,
+        "Only the original actor may replay this transaction."
+      );
       if (
         !hash.equals(prior.getFirst().get("request_hash"))
       ) throw new ResponseStatusException(
@@ -799,6 +813,9 @@ class RetailService {
         .subtract(decimal(sale.get("paid")))
         .subtract(earlierCredit)
         .max(ZERO);
+      // Subsequent customer payments reduce debt without mutating the original sale.
+      // Never reverse credit that has already been collected. Customer row is locked.
+      if (customer != null) unpaid = unpaid.min(debt(b, customer).max(ZERO));
       BigDecimal credit = total.min(unpaid),
         refund = total.subtract(credit);
       db.update(

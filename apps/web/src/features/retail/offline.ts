@@ -40,6 +40,10 @@ export async function cached<T>(key: string): Promise<T | undefined> {
   return (await (await db()).get("cache", key))?.data as T | undefined;
 }
 export async function rememberIdentity(user: User) {
+  if (user.role === "SUPER_ADMIN" || user.mustChangePassword) {
+    await forgetIdentity();
+    return;
+  }
   if (user.role !== "SUPER_ADMIN" && !user.mustChangePassword)
     await (
       await db()

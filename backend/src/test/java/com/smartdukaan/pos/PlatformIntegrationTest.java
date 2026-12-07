@@ -762,4 +762,116 @@ class PlatformIntegrationTest {
       null
     ).andExpect(status().isNotFound());
   }
+
+  @Test
+  void returnAfterCustomerPaymentRefundsCollectedMoneyWithoutNegativeDebt() throws Exception {
+    Shop shop = shop("paid-credit@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "2");
+    UUID customer = UUID.randomUUID();
+    db.update(
+      "insert into customers(id,business_id,name,credit_limit) values(?,?,'Customer',1000)",
+      customer,
+      shop.business()
+    );
+    var request = new LinkedHashMap<String, Object>(sale(shop, p, "1"));
+    request.put("customerId", customer);
+    request.put("payments", List.of());
+    UUID sale = UUID.randomUUID();
+    send("POST", "/sales", shop.session(), request, sale).andExpect(
+      status().isOk()
+    );
+    send(
+      "POST",
+      "/customers/" + customer + "/payments",
+      shop.session(),
+      Map.of("branchId", shop.branch(), "amount", "110", "method", "CASH"),
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+    UUID item = db.queryForObject(
+      "select id from sale_items where sale_id=?",
+      UUID.class,
+      sale
+    );
+    send(
+      "POST",
+      "/returns",
+      shop.session(),
+      Map.of(
+        "saleId",
+        sale,
+        "reason",
+        "Return after payment",
+        "method",
+        "CASH",
+        "items",
+        List.of(Map.of("saleItemId", item, "quantity", "1", "restock", true))
+      ),
+      UUID.randomUUID()
+    )
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.refund").value(110))
+      .andExpect(jsonPath("$.creditReversed").value(0));
+    assertThat(
+      db.queryForObject(
+        "select sum(amount) from customer_ledger where customer_id=?",
+        java.math.BigDecimal.class,
+        customer
+      )
+    ).isEqualByComparingTo("0");
+    assertThat(
+      db.queryForObject(
+        "select sum(amount) from cash_movements where business_id=?",
+        java.math.BigDecimal.class,
+        shop.business()
+      )
+    ).isEqualByComparingTo("0");
+  }
+
+  @Test
+  void anotherActorCannotReplayACommittedReturn() throws Exception {
+    Shop shop = shop("replay@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "2");
+    UUID sale = UUID.randomUUID();
+    send("POST", "/sales", shop.session(), sale(shop, p, "1"), sale).andExpect(
+      status().isOk()
+    );
+    UUID item = db.queryForObject(
+      "select id from sale_items where sale_id=?",
+      UUID.class,
+      sale
+    );
+    var input = Map.of(
+      "saleId",
+      sale,
+      "reason",
+      "Replay check",
+      "method",
+      "CASH",
+      "items",
+      List.of(Map.of("saleItemId", item, "quantity", "1", "restock", true))
+    );
+    UUID key = UUID.randomUUID();
+    send("POST", "/returns", shop.session(), input, key).andExpect(
+      status().isOk()
+    );
+    db.update(
+      "insert into users(id,business_id,branch_id,name,email,password_hash,role,must_change_password) values(?,?,?,'Manager','replay-manager@example.test',?,'MANAGER',false)",
+      UUID.randomUUID(),
+      shop.business(),
+      shop.branch(),
+      encoder.encode(PASSWORD)
+    );
+    send(
+      "POST",
+      "/returns",
+      login("replay-manager@example.test", PASSWORD),
+      input,
+      key
+    ).andExpect(status().isForbidden());
+    send("POST", "/returns", shop.session(), input, key).andExpect(
+      status().isOk()
+    );
+  }
 }
