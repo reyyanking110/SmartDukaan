@@ -68,7 +68,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build backend image (no deployment)
-        run: docker build -t smart-dukaan-api:audit backend
+        run: |
+          set -o pipefail
+          docker build --progress=plain -t smart-dukaan-api:audit backend 2>&1 | tee image-build.log
+      - name: Publish image build diagnostics
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          lines=Path('image-build.log').read_text().splitlines()
+          for line in [x for x in lines if '[ERROR]' in x or 'ERROR:' in x][-35:]:
+            print('::error::'+line[:2000].replace('%','%25'))
+          PY
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: smart-dukaan-api:audit
