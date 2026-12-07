@@ -35,13 +35,13 @@ class SecurityConfig {
     return new BCryptPasswordEncoder(12) {
       // SHA-256 prehash avoids BCrypt's 72-byte truncation limit for Unicode passphrases.
       @Override
-      public String encode(CharSequence raw) {
-        return super.encode(AuthController.hash(raw.toString()));
+      protected String encodeNonNullPassword(String raw) {
+        return super.encodeNonNullPassword(AuthController.hash(raw));
       }
 
       @Override
-      public boolean matches(CharSequence raw, String encoded) {
-        return super.matches(AuthController.hash(raw.toString()), encoded);
+      protected boolean matchesNonNull(String raw, String encoded) {
+        return super.matchesNonNull(AuthController.hash(raw), encoded);
       }
     };
   }
