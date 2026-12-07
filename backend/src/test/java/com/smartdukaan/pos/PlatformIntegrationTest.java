@@ -70,6 +70,29 @@ class PlatformIntegrationTest {
   @Autowired
   ObjectMapper json;
 
+  @Test
+  void bootUpgradeRetainsJackson2AndRestOnlyApiSurface() {
+    var adapters = mvc.getDispatcherServlet().getWebApplicationContext()
+      .getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter.class);
+    var jsonConverters = adapters.getMessageConverters().stream()
+      .filter(c -> c instanceof org.springframework.http.converter.json.MappingJackson2HttpMessageConverter)
+      .toList();
+    assertThat(jsonConverters).hasSize(1);
+    assertThat(((org.springframework.http.converter.json.MappingJackson2HttpMessageConverter) jsonConverters.getFirst())
+      .getObjectMapper()).isSameAs(json);
+    var mappings = mvc.getDispatcherServlet().getWebApplicationContext()
+      .getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+    var handlers = mappings.getHandlerMethods().values().stream()
+      .filter(h -> h.getBeanType().getPackageName().equals("com.smartdukaan.pos")).toList();
+    assertThat(handlers).isNotEmpty();
+    for (var handler : handlers) {
+      assertThat(org.springframework.core.annotation.AnnotatedElementUtils.hasAnnotation(
+        handler.getBeanType(), org.springframework.web.bind.annotation.RestController.class)).isTrue();
+      assertThat(handler.getMethod().getGenericReturnType().getTypeName())
+        .doesNotContain("SseEmitter", "ModelAndView", "FragmentsRendering", "ResponseBodyEmitter");
+    }
+  }
+
   static final String PASSWORD = "test-only-passphrase-2026";
 
   record Session(Cookie cookie, String csrf) {}
