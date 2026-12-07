@@ -2,96 +2,94 @@
 
 **SMART BUSINESS. SIMPLE MANAGEMENT.**
 
-A retail management ecosystem in development: a React web client and, in a later phase, a Kotlin Android client sharing a Spring Boot/PostgreSQL backend.
+React/TypeScript web/PWA and native Kotlin/Compose Android clients sharing a Spring Boot 3 / Java 21 / PostgreSQL backend. Existing platform, retail and offline functionality is preserved.
 
-## Current release: the platform foundation
+## Release decision: NO-GO for production
 
-**This is not a complete POS, and it is not cleared for production use.** The repository began empty. This implementation starts Phase 1; subsequent phases are intentionally not represented by fake screens, sample transactions, or disconnected local simulations.
+The [release-readiness audit and checklist](docs/RELEASE-CHECKLIST.md) records evidence, fixed defects and remaining gates. Automated builds/tests do **not** establish physical-device compatibility, recoverability, security certification or deployment success. See [latest results](docs/STATUS.md), [security](docs/SECURITY.md) and [exact deployment runbook](docs/DEPLOYMENT.md).
 
-### Implemented in source
+### Implemented
 
-- Responsive, animated React/TypeScript/Vite interface with Tailwind, Framer Motion, bundled Inter, and Lucide icons.
-- Invitation-only login, forced first-login password change, session restoration, and sign-out.
-- Admin overview with database-derived business/subscription counts and recent businesses.
-- Business creation (owner + initial branch + subscription in one transaction), details editing, activation/suspension, and one-time temporary credentials.
-- Search, status/expiry filters, allowlisted sorting, and pagination.
-- Subscription assignment/renewal, PKR plan prices, and paginated administrative audit history.
-- Owner-only current business/branch/subscription view; business identity comes from the authenticated session, never a client-supplied tenant ID.
-- Light/dark workspace themes, responsive navigation, modal keyboard handling/focus restoration, reduced-motion support, loading/empty/error states, and animated notifications.
-- Spring Boot 3 / Java 21 REST API, Spring Security, PostgreSQL/Flyway migrations, database-backed opaque sessions and per-identity login throttling.
-- BCrypt cost 12 over a SHA-256 hex prehash (explicitly avoids BCrypt’s 72-byte password truncation); 256-bit random session tokens stored only as SHA-256 digests; HTTP-only SameSite cookies; CSRF checks on authenticated mutations.
-- Session revocation on password change, logout (all sessions), and business suspension.
-- Docker Compose, backend Dockerfile, environment example, and verification workflow.
+- Invitation-only platform onboarding, temporary credentials/mandatory password change, subscriptions and administration.
+- Tenant/branch/role checks, owner employee management, catalog/variants/barcodes and inventory movements/transfers.
+- Transactional POS with server pricing, decimal discount/tax, cash/card/bank/split tenders, credit, receipts and reversing returns.
+- Customers/Udhaar, suppliers/purchases/payables, payments, expenses, cash management, tax-exclusive profit/valuation and PDF/CSV exports.
+- Scoped IndexedDB queues and PWA shell, provisional receipts, UUID/idempotent sync and retained conflicts.
+- Android Compose/Room/WorkManager, Keystore-protected session cookie, camera scanner and real USB/classic Bluetooth printer transport source.
+- Browser camera/HID input, USB/BLE ESC/POS adapters, 58/80mm layouts and explicit cash-drawer test control.
 
-### Verification performed in the development sandbox
+### Evidence and limits
 
-| Check | Result |
-|---|---|
-| `npm run build` | Passed: TypeScript and production Vite bundle |
-| `npm run lint` | Passed with no warnings/errors |
-| `npm test` | 21 passed: 12 frontend/API tests + 9 embedded PostgreSQL tests |
-| `npm run test:backend` | Blocked: Maven is not installed |
-| Real Spring Boot + PostgreSQL integration | Not run: Java/Maven/Docker unavailable; Maven Central is inaccessible here |
-| Browser/device/hardware testing | Not performed |
-
-The embedded PostgreSQL tests execute the actual migration using PGlite. They verify constraints, tenant-scoped queries, rollback, stored aggregates, subscriptions, and rate-limiter SQL. **They do not prove the Java API runs correctly.** Seven additional MockMvc/Testcontainers integration tests are supplied for a Java 21 + Docker environment. The GitHub Actions workflow runs them, but no CI success is claimed.
+- Latest local audit: **27 frontend/unit tests, 11 embedded PostgreSQL checks, 2 deployment configuration tests**, web build and lint pass.
+- **4 production-browser tests pass against API fixtures**, including offline invoice reload/reconnect and one upload; not a deployed full-stack test.
+- Spring CI uses real embedded PostgreSQL/MockMvc, not browser mocks. Current suite: 19 integration + 3 decimal + 2 idempotency-hash tests. Check the audited commit's result in STATUS.md.
+- Android debug/release builds, fatal release lint and JVM unit tests have passed CI. CI artifacts have an invalid placeholder API endpoint and no production release signature unless explicitly configured.
+- No physical hardware, Android installation/process-death instrumentation, managed deployment, penetration/load test or successful backup restore is claimed.
+- npm audit reports zero advisories; Maven/Gradle/container dependency vulnerability scanning remains a separate gate.
 
 ## Local development
 
-Requirements: Node.js 24+, Docker with Compose. Alternatively, Java 21, Maven 3.9+, and PostgreSQL 17.
+Requirements: Node 24+, Docker Compose; or Java 21, Maven 3.9+ and PostgreSQL 17.
 
 ```sh
 npm ci
 cp .env.example .env
 ```
 
-Edit `.env` privately. Set a strong `DATABASE_PASSWORD`, your `BOOTSTRAP_ADMIN_EMAIL`, and a unique `BOOTSTRAP_ADMIN_PASSWORD` of at least 16 characters. There are **no default credentials**.
+Edit `.env` privately: unique `DATABASE_PASSWORD`, `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` (at least 16 characters). **No default credentials.**
 
 ```sh
 docker compose --env-file .env -f infrastructure/compose.yml up --build
-# In another terminal, from the repository root:
+# Another terminal, repository root:
 npm run dev
 ```
 
-Open the Vite URL (normally port 5173). It binds to `0.0.0.0`, accepts Arena preview hosts, and proxies relative `/api` requests to Spring on port 8080. The browser never calls localhost for API requests.
+Vite normally serves port 5173 on `0.0.0.0`, accepts Arena preview hosts and proxies relative `/api` to Spring port 8080. The browser never calls localhost directly for API access. Production assets can be previewed with:
 
-1. Sign in using your bootstrap administrator email/password.
-2. Change the temporary password, then sign in again.
-3. Add a business, select a plan and expiry, and copy the one-time owner credentials.
-4. Sign out and sign in as the owner; change their temporary password.
-5. The owner can see only their business profile and its initial branch. Retail operations are not implemented yet.
+```sh
+npm run build
+npm run preview --workspace apps/web -- --host 0.0.0.0 --port 4173
+```
 
-Remove bootstrap variables from the runtime environment after the first administrator has been provisioned. For local HTTP only, `SECURE_COOKIE=false`; production must use `true` and HTTPS.
+The asset preview does not start a backend. Use the development proxy or an approved same-origin gateway for API access.
 
-To run without Docker, set `DATABASE_URL` to a **JDBC** PostgreSQL URL, `DATABASE_USER`, `DATABASE_PASSWORD`, and bootstrap variables in your shell; then `cd backend && mvn spring-boot:run`. Spring does not automatically read the root `.env` file; Compose does.
+1. Sign in as the bootstrap administrator; replace the temporary password and sign in again.
+2. Create a business, select plan/expiry and securely deliver the one-time owner credentials.
+3. Sign in as owner and replace the temporary password; create permitted branches/team/catalog.
+4. Record stock/receiving, register the device online, then test sales/returns and offline conflicts in staging.
+5. Remove bootstrap secrets from the runtime environment. Local HTTP only: `SECURE_COOKIE=false`; production requires `true` and HTTPS.
 
-### Tests
+Without Docker, supply JDBC `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` and bootstrap environment to `cd backend && mvn spring-boot:run`. Spring does not automatically load the root `.env`; Compose does.
+
+## Verification
 
 ```sh
 npm test
 npm run lint
 npm run build
-# Requires Java 21, Maven 3.9+, Docker, and Maven Central access:
+# Java 21, Maven Central access; integration suite starts embedded PostgreSQL (no Docker required):
 npm run test:backend
+# Browser test dependencies/native libraries must be available; serve production assets on 4173 first:
+BROWSER_TEST_URL=http://127.0.0.1:4173 node --test e2e/browser.test.mjs
+# Android SDK 35, Java 21, Google/Maven artifact access:
+(cd apps/android && ./gradlew assembleDebug assembleRelease testDebugUnitTest)
 ```
+
+See [Android build/signing instructions](apps/android/README.md). Download APKs from the `smart-dukaan-android-builds` artifact on the green audited Actions run linked in STATUS.md. No APKs/secrets are stored in Git.
 
 ## Repository layout
 
 ```text
-apps/web/                  React application, feature modules, UI primitives, tests
-backend/                   Spring Boot API, Flyway migrations, integration tests
-shared/api-contracts/      Implemented API and contract generation guidance
-infrastructure/            Compose, database tests, deployment helpers
-.github/workflows/         Web/database and Java/PostgreSQL verification
-docs/                     Delivery status, security, deployment and backups
+apps/web/                  React merchant/platform modules, PWA, tests
+apps/android/              Native Compose/Room/WorkManager and hardware adapters
+backend/                   Spring API, financial services, Flyway V1–V4, tests
+shared/api-contracts/      Platform contract and generation guidance
+e2e/                       Production-browser fixture-based regression tests
+infrastructure/            Compose, DB/deployment tests, encrypted-backup helper
+.github/workflows/         Web/database, browser/PWA, Spring/Postgres, Android CI
+docs/                      Audit/checklist, status, security, API and deployment
 ```
 
-An Android directory is not fabricated before its implementation phase. Flyway SQL lives with the backend that owns it, rather than in a second competing migration tree.
+## Remaining scope
 
-## What is not implemented
-
-POS billing, products/inventory, customer/supplier ledgers, financial reporting, sales/returns/purchases/expenses, employees and fine-grained permissions, additional branch creation/transfers, offline queues/IndexedDB/service workers, PWA installation, synchronization, Urdu/RTL, Android, camera scanning, device/license/support management, platform payment/revenue accounting, exports, hardware printing, signed APKs, administrator MFA, and automated encrypted backup jobs.
-
-Subscription prices are initial configurable database plan data, **not** fake dashboard metrics. The UI exposes plan limits as metadata; limits/feature entitlements are not enforced yet. Expiry is recorded and reported but does not yet gate retail operations (which do not exist). No monthly revenue is invented from subscription assignments.
-
-See [delivery status](docs/STATUS.md), [security and architecture](docs/SECURITY.md), [deployment](docs/DEPLOYMENT.md), and [API contracts](shared/api-contracts/README.md). Continue from this foundation rather than replacing it.
+Administrator MFA/recovery, Urdu/RTL, statutory general ledger/fiscal certification, bank-statement reconciliation, supplier returns, platform payment revenue accounting, license/support administration, comprehensive conflict resolution, automated off-site backup/restore drills, observability rollout, signed/configured mobile distribution and physical compatibility certification remain incomplete/unverified. Shared customers/suppliers and balances are business-wide, not branch-private. Branch/device quotas and active subscription checks are enforced; this is not a complete feature-entitlement billing engine.

@@ -1,45 +1,58 @@
 # Delivery status — 2026-12-06
 
-## Phase gate
+The project now has interconnected Spring/PostgreSQL, web/PWA, and Kotlin Android source across all six phases. **This is an implementation checkpoint, not commercial-readiness certification.** No production database, deployment, or physical device has been provisioned/tested.
 
-Phase 1 is **implemented in part, not yet integration-verified**. Do not begin claiming Phase 2–6 completion. First run the backend build and Testcontainers suite on Java 21 with Docker; investigate and fix any errors. Then connect a real database, perform the end-to-end admin → business → owner flow, and review security.
+## Implementation and verification
 
-### Phase 1 delivered in code
+| Phase | Implemented | Evidence / remaining gate |
+|---|---|---|
+| 1 Platform | Auth, invitation onboarding, subscriptions, tenant/session security, append-only audit | Spring + embedded PostgreSQL integration CI passed. Admin MFA/passkeys, recovery, operational security review remain. |
+| 2 Catalog | Branches, employees/permissions, categories, brands, variants/barcodes, inventory adjustments/transfers/movements, low stock | Connected merchant web UI; server permissions and database tenant constraints. Wider acceptance and load testing remain. |
+| 3 Billing | Server-priced transactional checkout, UUID replay protection, split payments, invoices, returns, camera/HID scanning | Spring financial/concurrency tests pass; browser durable checkout test passes with API fixtures. Physical scanners/printers not verified. |
+| 4 Operations | Customers/Udhaar/ledgers, suppliers/purchases/payables, expenses/cash movements, summary/profit/valuation, PDF/CSV | Real API-backed web workflows. Accountant acceptance, fiscal/tax certification and comprehensive report reconciliation remain. |
+| 5 Offline/native | IndexedDB scoped queue/cache, PWA shell, explicit browser registration; Android Compose/Room/WorkManager source, camera scanning, local receipts/sync | Production PWA disconnect → checkout → reload → reconnect acknowledgement test passes. Android debug/release assemblies and unit tests pass in CI run `47709779478`; physical installation remains untested. |
+| 6 Hardware/operations | Web USB/BLE ESC/POS, Android USB/SPP, 58/80mm print layouts, deployment config, encrypted backup scripts | Physical hardware, cash drawer, restore drills, managed deployment, signed release and performance acceptance remain unverified. |
 
-- npm workspace and separate Java module.
-- PostgreSQL schema and Flyway migration for businesses, branches, users, plans, subscriptions, sessions, audit logs, and login attempt windows.
-- Server-authenticated administrator routes and session-derived owner business access.
-- Account bootstrap, mandatory password replacement, login throttling, CSRF, cookie sessions/revocation.
-- Business creation, details editing, status management, subscription management, audit listing.
-- API-connected administration web console and owner workspace profile.
-- Error/empty/loading states and no production sample records.
+## Latest executed checks
 
-### Phase 1 still required
+- `npm test`: **22 frontend/unit + 11 embedded PostgreSQL tests pass**.
+- `npm run build`: TypeScript + production Vite build pass.
+- `npm run lint`: zero warnings/errors.
+- Browser production checks (also passing in CI run `47709143259`): desktop sign-in, durable checkout acknowledgement, mobile catalog/theme passed; offline restart/resync passed after fixing shell cache matching. Browser API responses are fixtures, **not a live full-stack test**.
+- Spring/PostgreSQL CI passed on commit `2733f5e` (run `47707713240`); Complete CI run `47709779478` on `fde1839` is green: web/database, production PWA browser, Spring/PostgreSQL and Android. Android debug/release assembly, release lint and unit tests pass after fixing Kotlin/PDF/rounding errors and upgrading Fragment to 1.8.6.
+- Local Maven/Gradle external artifact TLS access is blocked; GitHub Actions is used for JVM compilation/integration.
+- Backups have not been executed or restored. No real hardware test, signed APK, penetration/load test or production deploy has been performed.
 
-- Compile/run the backend and execute the seven provided Java integration tests.
-- Manual full-stack, responsive browser, keyboard/screen-reader and contrast validation.
-- Stronger administrator authentication (MFA/passkeys), privileged action confirmation, password recovery workflow, and tested bootstrap concurrency control for multi-instance deployment.
-- Devices, business licenses, support requests, granular entitlements, normalized memberships/permissions, and platform billing/payment revenue records.
-- Plan CRUD (initial plans are migration data), configurable expiry policy, business detail concurrency/version checks, secure credential delivery/recovery after a lost creation response.
-- Formal OpenAPI client generation once the API is executable.
-- Operational hardening: IP/edge throttling, session/attempt retention jobs, audit retention/tamper controls, monitoring, secret rotation, deployment and restore drills.
+## Important guarantees and limits
 
-## Subsequent phases (not started)
+Sales are persisted locally before upload; immutable request UUIDs survive restarts. Server acknowledgements and conflicts are explicit. Offline stock is provisional, not globally synchronized inventory. Do not clear browser data or uninstall Android with unsynced invoices. Register a browser online in Settings before relying on offline billing. Sign-out and account changes do not silently convert another user's cached data into the current account.
 
-2. Product/category/barcode data, role permissions, branch management, real owner financial dashboard once transaction data exists.
-3. Transactional POS: server-priced billing, payments, stock locking, invoices, receipts and barcode input.
-4. Inventory, suppliers/purchases, customers/udhaar, expenses, returns and correct COGS-based financial reports.
-5. Kotlin/Compose Android, Room/WorkManager, IndexedDB/PWA offline billing and a common idempotent sync protocol with stock conflicts and explicit provisional state. Then real-device hardware adapters/tests.
-6. Cross-device recovery/concurrency/security/performance acceptance tests, managed deployment and backups, signed APK release.
+Financial totals and permissions are validated server-side; credit is a receivable, not received cash. Returns append reversals. Database triggers prevent financial/audit row update/delete. Operational migrations therefore require explicit planning rather than editing historical rows.
 
-Do not substitute Node APIs, Supabase client-side data access, or local mock transactions for the specified common Spring Boot backend. No cloud project/database was created or modified in this execution.
+## Next release gates
 
-## Current test scope
+1. CI APK artifacts are generated; configure approved API endpoint/environment-based signing and test installation on actual devices.
+2. Run web → live Spring → PostgreSQL acceptance including onboarding, inventory, multi-role checkout, returns and offline conflict recovery.
+3. Verify camera/HID/USB/BLE/SPP printing and cash drawer on named supported devices.
+4. Add MFA/recovery, formal security review, load/concurrency acceptance and backup restore drills.
+5. Deploy only with approved secrets, managed PostgreSQL, same-origin API routing, HTTPS and monitoring. No production readiness claim until those gates pass.
 
-Frontend: invitation-only login; password visibility; forced password replacement; real zero-result admin state; owner/admin navigation separation; login request/errors; API credentials/CSRF; permission errors; empty responses; bad upstream responses; network failure; PKR formatting.
+## Build artifacts
 
-Embedded PostgreSQL: migration/decimal plans; branch tenant predicates; foreign keys; role/tenant constraints; email uniqueness; rollback; business aggregates; subscription uniqueness/expiry; persistent throttle SQL.
+[Successful verification run](https://github.com/reyyanking110/SmartDukaan/actions/runs/47709779478) publishes `smart-dukaan-android-builds` (20,331,739-byte archive, artifact ID `16012319788`), containing debug/release APK outputs and unit-test reports. The release is unsigned without signing secrets; the default API hostname is intentionally invalid. This sandbox cannot download the artifact because the redirected blob host is outside its network allowlist; download it from GitHub Actions. Do not represent this as a configured production APK.
 
-Java suite (written, not run): auth/CSRF; atomic creation/hashing; mandatory password change/session revocation; owner isolation/admin permissions; suspension/revocation; subscription persistence/audit; login throttling.
+## Final release-readiness audit update
 
-These tests do not cover any unimplemented retail, offline, or hardware capability.
+**Decision: NO-GO for production.** [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) supersedes historical checkpoint wording where it conflicts. [DEPLOYMENT.md](DEPLOYMENT.md) is the consolidated runbook; no live deployment or restore is claimed.
+
+Audit fixes committed: paid-credit refunds/negative debt prevention; tax-exclusive profit and cumulative return tax; purchase tender retention (new Flyway V4); actor-bound idempotency replay; stale offline identity clearing; serialized administrator bootstrap; cashier credit-limit authorization; WebUSB short-write handling; generated deployment cache/HSTS policy. Existing workflows are preserved; no test was disabled.
+
+Latest local rerun: **27 frontend/unit, 11 PGlite, 2 deployment tests pass**, TypeScript/Vite build passes, lint has zero warnings/errors, **4 production-browser fixture tests pass**. npm audit reports zero advisories. Backup shell syntax passes, not a real backup/restore. Local Maven/Gradle attempts still fail TLS artifact downloads; CI is used for those toolchains. Docker/adb/pg_dump/age are not installed.
+
+The current Spring suite has **19 integration + 3 decimal + 2 idempotency-hash tests**, including paid-credit refund, another-actor replay rejection, split bank/cash/expense/profit, subscription expiry, bank purchase method, concurrent bootstrap and fractional tax returns. Current audited CI run results will be appended after completion, rather than inferred from previous green runs.
+
+Cloud metadata was read only. Supabase returned existing projects, none explicitly approved/selected as this app's production database. Vercel search `dukaan` returned no project in the queried scope. No cloud project, credentials, schema, deployment, signing key or backup was created/changed.
+
+PR #1 is already merged (verified with GitHub); audit fixes are on the existing `arena/9c52b242-smartdukaan` branch and need a new PR for outstanding commits. The final delivery response records that PR and exact final commit.
+
+Audit CI run [47794363813](https://github.com/reyyanking110/SmartDukaan/actions/runs/47794363813) is green on `dce8d46`: web/database, browser/PWA, Spring/PostgreSQL and Android. This includes fractional tax reversals and cashier credit authorization. The subsequent `fbb0dd9` adds cross-JVM canonical/legacy idempotency-hash coverage and needs its own final verification below.

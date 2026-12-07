@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { Check, CircleHelp, Wifi, X } from "lucide-react";
 import { api, ApiError, setCsrf } from "./api";
@@ -8,6 +8,16 @@ import { Logo, Spinner } from "./components/ui";
 import { SignIn, ChangePassword } from "./features/auth/Auth";
 import { Console } from "./features/platform/Console";
 import "./App.css";
+import {
+  rememberIdentity,
+  offlineIdentity,
+  forgetIdentity,
+} from "./features/retail/offline";
+const ShopConsole = lazy(() =>
+  import("./features/retail/ShopConsole").then((m) => ({
+    default: m.ShopConsole,
+  })),
+);
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null),
@@ -22,9 +32,23 @@ export default function App() {
         if (active) {
           setUser(u);
           setCsrf(u.csrfToken);
+          void rememberIdentity(u).catch(() => {});
         }
       })
-      .catch((e) => {
+      .catch(async (e) => {
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403))
+          await forgetIdentity().catch(() => {});
+        if (
+          active &&
+          e instanceof ApiError &&
+          (e.status === 0 || e.status >= 500)
+        ) {
+          const local = await offlineIdentity().catch(() => null);
+          if (local) {
+            setUser(local);
+            return;
+          }
+        }
         if (active && e instanceof ApiError && e.status !== 401)
           setSessionError(e.message);
       })
@@ -43,10 +67,12 @@ export default function App() {
   function login(u: User) {
     setCsrf(u.csrfToken);
     setUser(u);
+    void rememberIdentity(u).catch(() => {});
     setSessionError("");
   }
   async function logout() {
     await api("/auth/logout", { method: "POST" });
+    await forgetIdentity();
     setUser(null);
     setCsrf("");
   }
@@ -68,8 +94,18 @@ export default function App() {
               });
             }}
           />
-        ) : (
+        ) : user.role === "SUPER_ADMIN" ? (
           <Console user={user} logout={logout} notify={notify} />
+        ) : (
+          <Suspense
+            fallback={
+              <div className="boot">
+                <Spinner />
+              </div>
+            }
+          >
+            <ShopConsole user={user} logout={logout} notify={notify} />
+          </Suspense>
         )
       ) : (
         <>

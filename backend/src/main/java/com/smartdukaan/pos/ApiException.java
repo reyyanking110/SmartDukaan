@@ -38,7 +38,7 @@ class ApiException {
     return ResponseEntity.status(409).body(
       java.util.Map.of(
         "message",
-        "This record conflicts with existing data. Email addresses must be unique."
+        "This operation conflicts with existing data or an integrity constraint. Refresh the record before retrying."
       )
     );
   }

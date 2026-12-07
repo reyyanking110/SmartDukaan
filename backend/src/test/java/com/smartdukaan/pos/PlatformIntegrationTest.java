@@ -19,11 +19,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
 @SpringBootTest(
   properties = {
     "app.bootstrap-email=",
@@ -34,17 +30,28 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @AutoConfigureMockMvc
 class PlatformIntegrationTest {
 
-  @Container
-  static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-    "postgres:17-alpine"
-  );
+  static final io.zonky.test.db.postgres.embedded.EmbeddedPostgres postgres =
+    startPostgres();
+
+  static io.zonky.test.db.postgres.embedded.EmbeddedPostgres startPostgres() {
+    try {
+      return io.zonky.test.db.postgres.embedded.EmbeddedPostgres.builder().start();
+    } catch (java.io.IOException e) {
+      throw new IllegalStateException(e);
+    }
+  }
 
   @DynamicPropertySource
   static void database(DynamicPropertyRegistry r) {
-    r.add("spring.datasource.url", postgres::getJdbcUrl);
-    r.add("spring.datasource.username", postgres::getUsername);
-    r.add("spring.datasource.password", postgres::getPassword);
+    r.add("spring.datasource.url", () ->
+      postgres.getJdbcUrl("postgres", "postgres")
+    );
+    r.add("spring.datasource.username", () -> "postgres");
+    r.add("spring.datasource.password", () -> "");
   }
+
+  @Autowired
+  org.springframework.transaction.PlatformTransactionManager transactions;
 
   @Autowired
   MockMvc mvc;
@@ -326,5 +333,851 @@ class PlatformIntegrationTest {
         post("/api/v1/auth/login").contentType("application/json").content(body)
       )
       .andExpect(status().isTooManyRequests());
+  }
+
+  record Shop(Session session, UUID business, UUID branch, UUID device) {}
+
+  Shop shop(String email) throws Exception {
+    Session admin = login("admin@example.test", PASSWORD);
+    JsonNode b = createBusiness(admin, email);
+    UUID business = UUID.fromString(b.get("id").asText());
+    db.update(
+      "update users set must_change_password=false where business_id=?",
+      business
+    );
+    Session owner = login(email, b.get("temporaryPassword").asText());
+    UUID branch = db.queryForObject(
+        "select id from branches where business_id=?",
+        UUID.class,
+        business
+      ),
+      device = UUID.randomUUID();
+    send(
+      "POST",
+      "/devices",
+      owner,
+      Map.of("id", device, "name", "Integration test"),
+      null
+    ).andExpect(status().isOk());
+    return new Shop(owner, business, branch, device);
+  }
+
+  org.springframework.test.web.servlet.ResultActions send(
+    String method,
+    String path,
+    Session session,
+    Object data,
+    UUID key
+  ) throws Exception {
+    var request =
+      org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
+        org.springframework.http.HttpMethod.valueOf(method),
+        "/api/v1" + path
+      )
+        .cookie(session.cookie())
+        .header("X-CSRF-Token", session.csrf());
+    if (data != null) request
+      .contentType("application/json")
+      .content(json.writeValueAsString(data));
+    if (key != null) request.header("Idempotency-Key", key.toString());
+    return mvc.perform(request);
+  }
+
+  UUID product(Shop shop) throws Exception {
+    var input = new LinkedHashMap<String, Object>();
+    input.put("name", "Test rice");
+    input.put("sku", UUID.randomUUID().toString());
+    input.put("barcode", "1234567890123");
+    input.put("unit", "kg");
+    input.put("sellingPrice", 100);
+    input.put("purchasePrice", 60);
+    input.put("taxRate", 10);
+    input.put("minimumStock", 2);
+    input.put("attributes", Map.of("batch", "test"));
+    input.put("version", 1);
+    return UUID.fromString(
+      json
+        .readTree(
+          send("POST", "/products", shop.session(), input, null)
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString()
+        )
+        .get("id")
+        .asText()
+    );
+  }
+
+  void opening(Shop shop, UUID product, String quantity) throws Exception {
+    send(
+      "POST",
+      "/inventory/adjustments",
+      shop.session(),
+      Map.of(
+        "branchId",
+        shop.branch(),
+        "productId",
+        product,
+        "quantity",
+        quantity,
+        "unitCost",
+        60,
+        "reason",
+        "Opening stock"
+      ),
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+  }
+
+  Map<String, Object> sale(Shop shop, UUID product, String quantity) {
+    return Map.of(
+      "branchId",
+      shop.branch(),
+      "deviceId",
+      shop.device(),
+      "occurredAt",
+      Instant.now().minusSeconds(1).toString(),
+      "items",
+      List.of(
+        Map.of(
+          "productId",
+          product,
+          "quantity",
+          quantity,
+          "discount",
+          "0.00",
+          "expectedPrice",
+          "100.00",
+          "expectedTaxRate",
+          "10"
+        )
+      ),
+      "payments",
+      List.of(
+        Map.of(
+          "method",
+          "CASH",
+          "amount",
+          new java.math.BigDecimal(quantity)
+            .multiply(new java.math.BigDecimal("110"))
+            .toString()
+        )
+      )
+    );
+  }
+
+  @Test
+  void checkoutIsServerPricedAtomicAndIdempotent() throws Exception {
+    Shop shop = shop("retail@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "10");
+    UUID key = UUID.randomUUID();
+    var request = sale(shop, p, "2");
+    send("POST", "/sales", shop.session(), request, key)
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.total").value(220));
+    send("POST", "/sync/sales", shop.session(), request, key).andExpect(
+      status().isOk()
+    );
+    assertThat(
+      db.queryForObject("select count(*) from sales", Integer.class)
+    ).isEqualTo(1);
+    assertThat(
+      db.queryForObject(
+        "select quantity from inventory where product_id=?",
+        java.math.BigDecimal.class,
+        p
+      )
+    ).isEqualByComparingTo("8");
+    assertThat(
+      db.queryForObject(
+        "select cogs from sales where id=?",
+        java.math.BigDecimal.class,
+        key
+      )
+    ).isEqualByComparingTo("120");
+    assertThat(
+      db.queryForObject(
+        "select sum(amount) from cash_movements",
+        java.math.BigDecimal.class
+      )
+    ).isEqualByComparingTo("220");
+    send("POST", "/sales", shop.session(), sale(shop, p, "1"), key).andExpect(
+      status().isConflict()
+    );
+  }
+
+  @Test
+  void staleOfflinePricesAndOversellingCreateNoFinancialRecords() throws Exception {
+    Shop shop = shop("offline@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "1");
+    UUID key = UUID.randomUUID();
+    var request = sale(shop, p, "1");
+    db.update("update products set selling_price=101 where id=?", p);
+    send("POST", "/sync/sales", shop.session(), request, key).andExpect(
+      status().isConflict()
+    );
+    assertThat(
+      db.queryForObject("select count(*) from sales", Integer.class)
+    ).isZero();
+    db.update("update products set selling_price=100 where id=?", p);
+    send("POST", "/sync/sales", shop.session(), request, key).andExpect(
+      status().isOk()
+    );
+    send(
+      "POST",
+      "/sales",
+      shop.session(),
+      sale(shop, p, "1"),
+      UUID.randomUUID()
+    ).andExpect(status().isConflict());
+    assertThat(
+      db.queryForObject("select count(*) from sales", Integer.class)
+    ).isEqualTo(1);
+  }
+
+  @Test
+  void concurrentDevicesCannotSellTheSameFinalUnit() throws Exception {
+    Shop shop = shop("concurrent@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "1");
+    var request = sale(shop, p, "1");
+    try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      var futures = executor.invokeAll(
+        List.<java.util.concurrent.Callable<Integer>>of(
+          () ->
+            send("POST", "/sales", shop.session(), request, UUID.randomUUID())
+              .andReturn()
+              .getResponse()
+              .getStatus(),
+          () ->
+            send("POST", "/sales", shop.session(), request, UUID.randomUUID())
+              .andReturn()
+              .getResponse()
+              .getStatus()
+        )
+      );
+      var codes = List.of(futures.get(0).get(), futures.get(1).get());
+      assertThat(codes).containsExactlyInAnyOrder(200, 409);
+    }
+    assertThat(
+      db.queryForObject(
+        "select quantity from inventory where product_id=?",
+        java.math.BigDecimal.class,
+        p
+      )
+    ).isEqualByComparingTo("0");
+  }
+
+  @Test
+  void purchasesAndPaymentsProduceTraceableSupplierDebt() throws Exception {
+    Shop shop = shop("purchase@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "2");
+    UUID supplier = UUID.randomUUID();
+    db.update(
+      "insert into suppliers(id,business_id,name) values(?,?,'Supplier')",
+      supplier,
+      shop.business()
+    );
+    UUID key = UUID.randomUUID();
+    send(
+      "POST",
+      "/purchases",
+      shop.session(),
+      Map.of(
+        "branchId",
+        shop.branch(),
+        "supplierId",
+        supplier,
+        "invoiceNumber",
+        "INV-1",
+        "items",
+        List.of(Map.of("productId", p, "quantity", "2", "unitCost", "80")),
+        "paid",
+        "60",
+        "method",
+        "CASH"
+      ),
+      key
+    ).andExpect(status().isOk());
+    assertThat(
+      db.queryForObject(
+        "select average_cost from inventory where product_id=?",
+        java.math.BigDecimal.class,
+        p
+      )
+    ).isEqualByComparingTo("70");
+    assertThat(
+      db.queryForObject(
+        "select sum(amount) from supplier_ledger",
+        java.math.BigDecimal.class
+      )
+    ).isEqualByComparingTo("100");
+    send(
+      "POST",
+      "/suppliers/" + supplier + "/payments",
+      shop.session(),
+      Map.of("branchId", shop.branch(), "amount", "40", "method", "CASH"),
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+    assertThat(
+      db.queryForObject(
+        "select sum(amount) from supplier_ledger",
+        java.math.BigDecimal.class
+      )
+    ).isEqualByComparingTo("60");
+  }
+
+  @Test
+  void creditSaleIsNotCashAndReturnPreservesOriginalSale() throws Exception {
+    Shop shop = shop("credit@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "3");
+    UUID customer = UUID.randomUUID();
+    db.update(
+      "insert into customers(id,business_id,name,credit_limit) values(?,?,'Customer',1000)",
+      customer,
+      shop.business()
+    );
+    var request = new LinkedHashMap<String, Object>(sale(shop, p, "2"));
+    request.put("customerId", customer);
+    request.put("payments", List.of(Map.of("method", "CASH", "amount", "20")));
+    UUID sale = UUID.randomUUID();
+    send("POST", "/sales", shop.session(), request, sale).andExpect(
+      status().isOk()
+    );
+    assertThat(
+      db.queryForObject(
+        "select sum(amount) from customer_ledger",
+        java.math.BigDecimal.class
+      )
+    ).isEqualByComparingTo("200");
+    assertThat(
+      db.queryForObject(
+        "select sum(amount) from cash_movements",
+        java.math.BigDecimal.class
+      )
+    ).isEqualByComparingTo("20");
+    UUID item = db.queryForObject(
+      "select id from sale_items where sale_id=?",
+      UUID.class,
+      sale
+    );
+    var returned = Map.of(
+      "saleId",
+      sale,
+      "reason",
+      "Changed mind",
+      "method",
+      "CASH",
+      "items",
+      List.of(Map.of("saleItemId", item, "quantity", "2", "restock", true))
+    );
+    send("POST", "/returns", shop.session(), returned, UUID.randomUUID())
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.refund").value(20));
+    assertThat(
+      db.queryForObject(
+        "select total from sales where id=?",
+        java.math.BigDecimal.class,
+        sale
+      )
+    ).isEqualByComparingTo("220");
+    assertThat(
+      db.queryForObject(
+        "select sum(amount) from customer_ledger",
+        java.math.BigDecimal.class
+      )
+    ).isEqualByComparingTo("0");
+    assertThat(
+      db.queryForObject(
+        "select quantity from inventory where product_id=?",
+        java.math.BigDecimal.class,
+        p
+      )
+    ).isEqualByComparingTo("3");
+    send(
+      "POST",
+      "/returns",
+      shop.session(),
+      returned,
+      UUID.randomUUID()
+    ).andExpect(status().isConflict());
+  }
+
+  @Test
+  void tenantAndEmployeePermissionsApplyOnServer() throws Exception {
+    Shop a = shop("isolation-a@example.test"),
+      b = shop("isolation-b@example.test");
+    UUID p = product(b);
+    opening(b, p, "2");
+    send(
+      "POST",
+      "/sales",
+      a.session(),
+      sale(a, p, "1"),
+      UUID.randomUUID()
+    ).andExpect(status().isConflict());
+    UUID employee = UUID.randomUUID();
+    db.update(
+      "insert into users(id,business_id,branch_id,name,email,password_hash,role,must_change_password) values(?,?,?,'Cashier','cashier@example.test',?,'CASHIER',false)",
+      employee,
+      a.business(),
+      a.branch(),
+      encoder.encode(PASSWORD)
+    );
+    Session cashier = login("cashier@example.test", PASSWORD);
+    send(
+      "POST",
+      "/customers",
+      cashier,
+      Map.of("name", "Unapproved credit", "phone", "", "creditLimit", "100000"),
+      null
+    ).andExpect(status().isForbidden());
+    send(
+      "POST",
+      "/customers",
+      cashier,
+      Map.of("name", "Cash customer", "phone", "", "creditLimit", "0"),
+      null
+    ).andExpect(status().isCreated());
+    send(
+      "POST",
+      "/inventory/adjustments",
+      cashier,
+      Map.of(
+        "branchId",
+        a.branch(),
+        "productId",
+        p,
+        "quantity",
+        "1",
+        "unitCost",
+        "1",
+        "reason",
+        "Forbidden"
+      ),
+      UUID.randomUUID()
+    ).andExpect(status().isForbidden());
+    send(
+      "GET",
+      "/reports/summary?branchId=" +
+        a.branch() +
+        "&from=2026-01-01&to=2026-12-31",
+      cashier,
+      null,
+      null
+    ).andExpect(status().isForbidden());
+    send(
+      "GET",
+      "/products?branchId=" + b.branch(),
+      cashier,
+      null,
+      null
+    ).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void returnAfterCustomerPaymentRefundsCollectedMoneyWithoutNegativeDebt() throws Exception {
+    Shop shop = shop("paid-credit@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "2");
+    UUID customer = UUID.randomUUID();
+    db.update(
+      "insert into customers(id,business_id,name,credit_limit) values(?,?,'Customer',1000)",
+      customer,
+      shop.business()
+    );
+    var request = new LinkedHashMap<String, Object>(sale(shop, p, "1"));
+    request.put("customerId", customer);
+    request.put("payments", List.of());
+    UUID sale = UUID.randomUUID();
+    send("POST", "/sales", shop.session(), request, sale).andExpect(
+      status().isOk()
+    );
+    send(
+      "POST",
+      "/customers/" + customer + "/payments",
+      shop.session(),
+      Map.of("branchId", shop.branch(), "amount", "110", "method", "CASH"),
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+    UUID item = db.queryForObject(
+      "select id from sale_items where sale_id=?",
+      UUID.class,
+      sale
+    );
+    send(
+      "POST",
+      "/returns",
+      shop.session(),
+      Map.of(
+        "saleId",
+        sale,
+        "reason",
+        "Return after payment",
+        "method",
+        "CASH",
+        "items",
+        List.of(Map.of("saleItemId", item, "quantity", "1", "restock", true))
+      ),
+      UUID.randomUUID()
+    )
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.refund").value(110))
+      .andExpect(jsonPath("$.creditReversed").value(0));
+    assertThat(
+      db.queryForObject(
+        "select sum(amount) from customer_ledger where customer_id=?",
+        java.math.BigDecimal.class,
+        customer
+      )
+    ).isEqualByComparingTo("0");
+    assertThat(
+      db.queryForObject(
+        "select sum(amount) from cash_movements where business_id=?",
+        java.math.BigDecimal.class,
+        shop.business()
+      )
+    ).isEqualByComparingTo("0");
+  }
+
+  @Test
+  void anotherActorCannotReplayACommittedReturn() throws Exception {
+    Shop shop = shop("replay@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "2");
+    UUID sale = UUID.randomUUID();
+    send("POST", "/sales", shop.session(), sale(shop, p, "1"), sale).andExpect(
+      status().isOk()
+    );
+    UUID item = db.queryForObject(
+      "select id from sale_items where sale_id=?",
+      UUID.class,
+      sale
+    );
+    var input = Map.of(
+      "saleId",
+      sale,
+      "reason",
+      "Replay check",
+      "method",
+      "CASH",
+      "items",
+      List.of(Map.of("saleItemId", item, "quantity", "1", "restock", true))
+    );
+    UUID key = UUID.randomUUID();
+    send("POST", "/returns", shop.session(), input, key).andExpect(
+      status().isOk()
+    );
+    db.update(
+      "insert into users(id,business_id,branch_id,name,email,password_hash,role,must_change_password) values(?,?,?,'Manager','replay-manager@example.test',?,'MANAGER',false)",
+      UUID.randomUUID(),
+      shop.business(),
+      shop.branch(),
+      encoder.encode(PASSWORD)
+    );
+    Session manager = login("replay-manager@example.test", PASSWORD);
+    // An unrelated audit event with an attacker-chosen matching UUID must not
+    // establish ownership of the original financial transaction.
+    send(
+      "POST",
+      "/devices",
+      manager,
+      Map.of("id", key, "name", "Unrelated reference"),
+      null
+    ).andExpect(status().isOk());
+    send("POST", "/returns", manager, input, key).andExpect(
+      status().isForbidden()
+    );
+    send("POST", "/returns", shop.session(), input, key).andExpect(
+      status().isOk()
+    );
+  }
+
+  @Test
+  void barcodeTransferBankSplitExpenseAndExpiryAreEnforced() throws Exception {
+    Shop shop = shop("audit-workflow@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "5");
+    send(
+      "GET",
+      "/barcodes/1234567890123?branchId=" + shop.branch(),
+      shop.session(),
+      null,
+      null
+    )
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.id").value(p.toString()));
+    UUID target = UUID.randomUUID();
+    db.update(
+      "insert into branches(id,business_id,name) values(?,?,'Second')",
+      target,
+      shop.business()
+    );
+    UUID transfer = UUID.randomUUID();
+    var move = Map.of(
+      "sourceBranchId",
+      shop.branch(),
+      "targetBranchId",
+      target,
+      "productId",
+      p,
+      "quantity",
+      "2"
+    );
+    send("POST", "/stock-transfers", shop.session(), move, transfer).andExpect(
+      status().isOk()
+    );
+    send("POST", "/stock-transfers", shop.session(), move, transfer).andExpect(
+      status().isOk()
+    );
+    assertThat(
+      db.queryForObject(
+        "select quantity from inventory where branch_id=? and product_id=?",
+        java.math.BigDecimal.class,
+        target,
+        p
+      )
+    ).isEqualByComparingTo("2");
+    var request = new LinkedHashMap<String, Object>(sale(shop, p, "1"));
+    request.put(
+      "payments",
+      List.of(
+        Map.of("method", "CASH", "amount", "10"),
+        Map.of("method", "BANK", "amount", "100")
+      )
+    );
+    send(
+      "POST",
+      "/sales",
+      shop.session(),
+      request,
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+    send(
+      "POST",
+      "/expenses",
+      shop.session(),
+      Map.of(
+        "branchId",
+        shop.branch(),
+        "category",
+        "Utilities",
+        "note",
+        "Audit test",
+        "amount",
+        "5",
+        "method",
+        "CASH",
+        "expenseDate",
+        java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
+      ),
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+    String today = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString();
+    send(
+      "GET",
+      "/reports/summary?branchId=" +
+        shop.branch() +
+        "&from=" +
+        today +
+        "&to=" +
+        today,
+      shop.session(),
+      null,
+      null
+    )
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.net_sales").value(100))
+      .andExpect(jsonPath("$.gross_profit").value(40))
+      .andExpect(jsonPath("$.net_operating_result").value(35))
+      .andExpect(jsonPath("$.cash_in_hand").value(5));
+    db.update(
+      "update subscriptions set expires_at=now()-interval '1 day' where business_id=?",
+      shop.business()
+    );
+    send(
+      "GET",
+      "/products?branchId=" + shop.branch(),
+      shop.session(),
+      null,
+      null
+    ).andExpect(status().isForbidden());
+    send(
+      "POST",
+      "/sales",
+      shop.session(),
+      request,
+      UUID.randomUUID()
+    ).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void bankPurchaseRetainsPaymentMethodWithoutInventingCash() throws Exception {
+    Shop shop = shop("bank-purchase@example.test");
+    UUID p = product(shop),
+      supplier = UUID.randomUUID(),
+      key = UUID.randomUUID();
+    db.update(
+      "insert into suppliers(id,business_id,name) values(?,?,'Bank supplier')",
+      supplier,
+      shop.business()
+    );
+    send(
+      "POST",
+      "/purchases",
+      shop.session(),
+      Map.of(
+        "branchId",
+        shop.branch(),
+        "supplierId",
+        supplier,
+        "invoiceNumber",
+        "BANK-1",
+        "items",
+        List.of(Map.of("productId", p, "quantity", "2", "unitCost", "60")),
+        "paid",
+        "120",
+        "method",
+        "BANK"
+      ),
+      key
+    ).andExpect(status().isOk());
+    assertThat(
+      db.queryForObject(
+        "select method from purchases where id=?",
+        String.class,
+        key
+      )
+    ).isEqualTo("BANK");
+    assertThat(
+      db.queryForObject(
+        "select count(*) from cash_movements where business_id=?",
+        Integer.class,
+        shop.business()
+      )
+    ).isZero();
+  }
+
+  @Test
+  void concurrentBootstrapCreatesOnlyOneAdministrator() throws Exception {
+    db.execute(
+      "truncate audit_logs,sessions,login_attempts,subscriptions,users,branches,businesses cascade"
+    );
+    var config = new SecurityConfig();
+    var first = config.bootstrap(
+      db,
+      encoder,
+      transactions,
+      "bootstrap-a@example.test",
+      PASSWORD
+    );
+    var second = config.bootstrap(
+      db,
+      encoder,
+      transactions,
+      "bootstrap-b@example.test",
+      PASSWORD
+    );
+    try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+      for (var result : executor.invokeAll(
+        List.<java.util.concurrent.Callable<Void>>of(
+          () -> {
+            first.run(null);
+            return null;
+          },
+          () -> {
+            second.run(null);
+            return null;
+          }
+        )
+      ))
+        result.get();
+    }
+    assertThat(
+      db.queryForObject(
+        "select count(*) from users where role='SUPER_ADMIN'",
+        Integer.class
+      )
+    ).isEqualTo(1);
+  }
+
+  @Test
+  void fractionalReturnsReverseAllTaxWithoutInventingRevenue() throws Exception {
+    Shop shop = shop("tax-return@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "3");
+    db.update(
+      "update products set selling_price=0.05,tax_rate=10 where id=?",
+      p
+    );
+    var request = new LinkedHashMap<String, Object>(sale(shop, p, "3"));
+    request.put(
+      "items",
+      List.of(
+        Map.of(
+          "productId",
+          p,
+          "quantity",
+          "3",
+          "discount",
+          "0",
+          "expectedPrice",
+          "0.05",
+          "expectedTaxRate",
+          "10"
+        )
+      )
+    );
+    request.put(
+      "payments",
+      List.of(Map.of("method", "BANK", "amount", "0.17"))
+    );
+    UUID sale = UUID.randomUUID();
+    send("POST", "/sales", shop.session(), request, sale).andExpect(
+      status().isOk()
+    );
+    UUID item = db.queryForObject(
+      "select id from sale_items where sale_id=?",
+      UUID.class,
+      sale
+    );
+    for (int i = 0; i < 3; i++) send(
+      "POST",
+      "/returns",
+      shop.session(),
+      Map.of(
+        "saleId",
+        sale,
+        "reason",
+        "Fractional tax reversal",
+        "method",
+        "BANK",
+        "items",
+        List.of(Map.of("saleItemId", item, "quantity", "1", "restock", true))
+      ),
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+    String today = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString();
+    send(
+      "GET",
+      "/reports/summary?branchId=" +
+        shop.branch() +
+        "&from=" +
+        today +
+        "&to=" +
+        today,
+      shop.session(),
+      null,
+      null
+    )
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.returned_tax").value(0.02))
+      .andExpect(jsonPath("$.net_sales").value(0))
+      .andExpect(jsonPath("$.gross_profit").value(0));
   }
 }

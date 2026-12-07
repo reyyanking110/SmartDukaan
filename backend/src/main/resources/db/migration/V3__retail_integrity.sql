@@ -1,0 +1,14 @@
+ALTER TABLE sales ADD CONSTRAINT sales_actor_tenant FOREIGN KEY(business_id,actor_id) REFERENCES users(business_id,id);
+ALTER TABLE sales ADD CONSTRAINT sales_device_tenant FOREIGN KEY(business_id,device_id) REFERENCES sync_devices(business_id,id);
+ALTER TABLE purchases ADD CONSTRAINT purchases_actor_tenant FOREIGN KEY(business_id,actor_id) REFERENCES users(business_id,id);
+ALTER TABLE returns ADD CONSTRAINT returns_actor_tenant FOREIGN KEY(business_id,actor_id) REFERENCES users(business_id,id);
+ALTER TABLE expenses ADD CONSTRAINT expenses_actor_tenant FOREIGN KEY(business_id,actor_id) REFERENCES users(business_id,id);
+ALTER TABLE cash_movements ADD CONSTRAINT cash_actor_tenant FOREIGN KEY(business_id,actor_id) REFERENCES users(business_id,id);
+ALTER TABLE stock_movements ADD CONSTRAINT stock_actor_tenant FOREIGN KEY(business_id,actor_id) REFERENCES users(business_id,id);
+CREATE INDEX expenses_period_idx ON expenses(business_id,branch_id,expense_date);
+CREATE INDEX returns_period_idx ON returns(business_id,branch_id,created_at);
+CREATE INDEX cash_period_idx ON cash_movements(business_id,branch_id,created_at);
+CREATE INDEX supplier_ledger_party_idx ON supplier_ledger(business_id,supplier_id,created_at);
+CREATE INDEX sales_occurred_idx ON sales(business_id,branch_id,occurred_at);
+CREATE FUNCTION reject_financial_mutation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Financial and audit records are append-only. Use a reversal record.' USING ERRCODE='23514'; END; $$;
+DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['sales','sale_items','payments','returns','return_items','purchases','purchase_items','expenses','cash_movements','customer_ledger','supplier_ledger','stock_movements','audit_logs','idempotency_records'] LOOP EXECUTE format('CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION reject_financial_mutation()',t); END LOOP; END; $$;

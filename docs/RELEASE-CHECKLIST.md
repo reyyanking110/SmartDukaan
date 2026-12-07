@@ -1,0 +1,79 @@
+# Final release-readiness audit — 2026-12-06
+
+## Decision: NO-GO for production
+
+The implementation is suitable for further staging acceptance, **not unattended commercial operation**. Passing unit/integration/build jobs does not establish device compatibility, regulatory compliance, recoverability or a secure production deployment. No certification is implied.
+
+Audit baseline: `84893d9`. Fixes: `34e31af`, `535355b`, `aee2b25`, `ab9072e`, `3461d12`, `dce8d46`, `fbb0dd9`. The final documentation commit and PR are recorded in the delivery response. See STATUS.md for the final CI run reference.
+
+## Scope and evidence boundaries
+
+Reviewed the tracked application, migrations, tests, CI, Docker/environment configuration and backup source (Spring controllers/services/security, SQL V1–V4, React/PWA, Kotlin/Room/WorkManager/OkHttp, scanner/printer transports). This is a source review and regression audit, not an independent penetration test or exhaustive proof of every path.
+
+| Workflow | Evidence | Outstanding acceptance |
+|---|---|---|
+| Product creation/barcodes | Spring product helper creates real records; barcode lookup assertion, SQL tenant/unique constraints; catalog browser fixture | Duplicate-barcode UX, long catalogs, archive/reuse policy, real scanner |
+| Stock receiving/adjustments | Spring opening/weighted-average purchase assertions; negative inventory rollback/race tests | Large-data performance, damage/stock-count procedures |
+| Multi-branch stock | Idempotent transfer verifies destination stock and single application; tenant/employee branch tests | Cross-device branch transfer soak test |
+| Sales/discount/tax | Server repricing, decimal unit tests, stale-price/oversell rollback; cash/bank split test | Tax/fiscal jurisdiction and accounting approval |
+| Purchase/supplier payments | Weighted average and payable/payment integration; bank method retained by V4 | Supplier invoice reconciliation, bank-account statements, supplier returns not implemented |
+| Credit/returns/refunds | Credit-not-cash, immutable original sale, restock/over-return rejection; paid-credit refund regression | Multiple invoices/payment allocation accounting policy; partial return edge-case acceptance |
+| Ledgers/expenses/profit | SQL/transaction assertions; expense/report regression excludes tax from profit | Accountant reconciliation, period close, formal general ledger not implemented |
+| Subscription/permissions | Expired subscription denies catalog/checkout; cashier finance/stock denial, tenant isolation; existing branch/device limit checks | Role-by-role full endpoint matrix and concurrent quota/downgrade tests |
+| Offline browser | Persistent queue/restart, multiple failures/recovery, immutable payload/UUID, duplicate prevention and conflicts; production-browser offline reload/reconnect | Real backend disconnection/acknowledgement-loss cross-client tests; storage eviction/device loss |
+| Offline Android | Room transactions/WorkManager source reviewed; JVM money tests/builds | Room instrumentation, process death, reboot, doze and real server retry recovery **not executed** |
+| Hardware | Printer escape sanitization unit tests; real adapters in source | Camera/HID/BLE/SPP/USB/drawer/58–80mm physical tests **not executed** |
+
+## Confirmed findings fixed
+
+| ID | Priority | Defect and remedy | Regression |
+|---|---|---|---|
+| FIN-01 | High | A return after a later customer payment could reverse already-collected credit and leave negative debt. Cap credit reversal by locked current customer debt; refund the remainder. | `returnAfterCustomerPaymentRefundsCollectedMoneyWithoutNegativeDebt` |
+| FIN-02 | High | Tax-inclusive sale totals inflated gross/operating profit. Exclude collected tax and reverse returned tax using cumulative per-line rounding. Gross sale totals remain available separately. | `barcodeTransferBankSplitExpenseAndExpiryAreEnforced`; needs accountant sign-off |
+| FIN-03 | High | Initial purchase tender method was discarded, losing bank/card payment classification. V4 adds nullable method, new purchases persist it; unknown historical methods are not fabricated. | `bankPurchaseRetainsPaymentMethodWithoutInventingCash` |
+| SEC-01 | High | An idempotency hit returned a cached result before action-level authorization, allowing another authorized same-tenant actor with the exact payload/key to replay it. Replay now requires original audit actor/reference. | `anotherActorCannotReplayACommittedReturn` |
+| SEC-02 | High | Explicit server session rejection left the previous offline identity available for a later disconnected restart. Clear the identity after 401/403, privileged or mandatory-password-change login; keep all pending financial records. | App revoked-session and offline identity regressions |
+| SEC-03 | High | Concurrent initial instances could both pass the no-admin check. Bootstrap now uses a transaction-scoped PostgreSQL advisory lock. | `concurrentBootstrapCreatesOnlyOneAdministrator` |
+| SEC-04 | High | Cashier customer creation accepted arbitrary credit limits despite restricted credit editing. Cashier-created records now require zero limit; web form hides the unauthorized field. | Existing tenant/employee integration test extended |
+| HW-01 | Medium | WebUSB ignored short successful writes and could truncate receipts. Continue at bytesWritten, reject stalled/invalid writes. | Two transport mocks; **not physical printer evidence** |
+| SYNC-01 | High | Party-payment hashing depended on Map.of iteration order, which varies across JVM launches. Canonicalize map keys for new hashes and accept both historical two-key payment permutations without mutating old records. | `IdempotencyHashTest` verifies stable hash, historical compatibility and changed-payload rejection |
+| OPS-01 | Medium | Generated deployment config had no explicit SW revalidation/API no-store/HSTS policy. Add those headers and origin/routing tests. | `infrastructure/deployment.test.mjs` |
+
+Audit regression test correction: two invoices can share the same creation millisecond. A new test initially assumed stable order for tied timestamps and failed in CI. It now asserts immutable payloads by UUID and still checks both uploads and recovery; no failing test was disabled.
+
+## Tests and limitations
+
+Executed locally: 27 Vitest tests; 11 PGlite migration/constraint tests; 2 deployment configuration tests; production web build; lint (zero warnings/errors); 4 production-browser tests against API **fixtures**; npm dependency audit (zero reported advisories); backup shell syntax check. See STATUS.md for final rerun results.
+
+Spring CI executes real Spring/MockMvc against embedded PostgreSQL, not JavaScript mocks: 19 integration tests plus 3 Amounts and 2 idempotency-hash tests after the audit additions. Android CI runs debug and release assembly, fatal release lint and JVM unit tests. CI success must be checked for the audited commit, not inferred from an earlier green run.
+
+Local Maven and Gradle execution were attempted again: Maven parent POM and Gradle distribution downloads fail with TLS/SSL EOF under sandbox network restrictions. Docker, adb, pg_dump and age are absent locally. No local JVM success, emulator/phone installation or backup restore is claimed. Physical tests and deployment were not simulated and reported as real.
+
+## Mandatory remaining release gates
+
+- [ ] Administrator MFA/passkeys and secure credential recovery/delivery, with operator procedures.
+- [ ] Independent tenant/branch/role penetration review, rate/request-size controls at the edge, dependency scans for Maven/Gradle and container images (npm audit does not cover these).
+- [ ] Approved production/staging database and backend hostname; no target inferred from unrelated connected projects. Supabase project metadata was listed read-only; no app database was selected or altered. Vercel search `dukaan` returned no projects in the queried scope. This does not prove absence under all teams/names.
+- [ ] Clean/upgrade Flyway V1–V4 staging test, least-privilege DB grants and no public Supabase Data API access; production backup before migration.
+- [ ] Full deployed browser + Android → Spring → PostgreSQL acceptance including lost acknowledgement, multiple queued sales, revoked/expired users, conflicts, stock discrepancies and recovery after crashes.
+- [ ] Signed release rebuilt with real HTTPS API endpoint; validate signature/checksum, supported OS installs (minSdk 26), upgrades, camera/permissions and Room persistence. Default CI release is unsigned and deliberately points to an invalid endpoint.
+- [ ] Exact named scanner/printer/drawer compatibility matrix and physical 58/80mm receipt review. USB/Bluetooth HID scanners use keyboard input, not an independently certified scanner protocol. Android SPP differs from browser BLE.
+- [ ] Encrypted backup/isolated restoration/reconciliation drill with measured RPO/RTO, off-site retention and key recovery. Shell syntax is not a successful restore.
+- [ ] Monitoring/alerts, secret rotation, session/rate-limit retention, incident response, log redaction and disk/resource limits.
+- [ ] Accountant sign-off: tax-exclusive revenue, COGS/restock/losses, cross-branch shared party ledgers, unallocated customer payments, tax/period policy and bank reconciliation. Party balances are business-wide, not branch-private; do not deploy if your policy requires branch-private customers/payables without changing that model.
+- [ ] Data-loss procedures: unsynced payloads must never be cleared. Browser eviction/uninstall/device loss are not solved by an app-shell service worker. Conflicts are retained but require manual operational resolution; the server conflict_records table is not a complete resolution workflow.
+- [ ] Performance/load and accessibility/manual responsive acceptance on target hardware and production-like data.
+
+## APK locations
+
+Known green pre-audit run: https://github.com/reyyanking110/SmartDukaan/actions/runs/47709779478 — artifact `smart-dukaan-android-builds` (artifact ID `16012319788`). Every successful current workflow uploads:
+
+- `apps/android/app/build/outputs/apk/debug/*.apk`
+- `apps/android/app/build/outputs/apk/release/*.apk`
+- `apps/android/app/build/test-results/testDebugUnitTest/*.xml`
+
+Use the final green audit run in STATUS.md for the preferred artifact. Download via GitHub Actions or `gh run download RUN_ID -n smart-dukaan-android-builds -D android-artifacts`. Blob download redirects are blocked in this sandbox; no APK was installed here. No APK binaries or credentials are committed.
+
+## Release procedure
+
+Follow DEPLOYMENT.md in order. Do not merge an unverified commit, erase pending data, bypass fatal lint/tests, disable integrity triggers, run migrations on an unapproved database or treat an unsigned placeholder-endpoint APK as deployable. Release owner must attach evidence and approve every unchecked gate before changing the NO-GO decision.

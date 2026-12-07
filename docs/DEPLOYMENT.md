@@ -1,55 +1,94 @@
-# Deployment and recovery
+# Deployment and recovery runbook
 
-**No production deployment was performed.** Finish the phase gate in STATUS.md and security blockers before accepting business data. The live Arena preview serves the real web source, but its backend is not running in this sandbox.
+**Status: not deployed or production-approved.** Follow [release gates](RELEASE-CHECKLIST.md) first. Commands below are operator instructions, not evidence they were executed successfully. No cloud projects, secrets or production tables were mutated in this audit.
 
-## Backend: Render or Railway
+## 1. Approved environment and database
 
-Use `backend/Dockerfile` with backend as the Docker build context (the Compose build is configured accordingly). Supply Java/JDBC PostgreSQL settings through the host's secret environment configuration:
+Use a separate PostgreSQL 17 staging database first. Obtain approved host/database/user/CA and recovery requirements through your secret manager, not chat or Git. If using Supabase, select the intended project explicitly and isolate application tables from exposed schemas/Data API grants. The connector listing alone does not approve a target.
 
-- `DATABASE_URL=jdbc:postgresql://<private-db-host>:5432/<database>?sslmode=verify-full` (use your provider's approved CA/hostname settings).
-- `DATABASE_USER`, `DATABASE_PASSWORD` — server-side only.
-- `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` — first deployment only; remove afterward.
-- `SECURE_COOKIE=true`, `API_DOCS_ENABLED=false`.
-- `PORT` if required by the host; default 8080. Configure health check `/api/v1/health`.
+Backend host secret environment (exact variable names):
 
-The initial Compose database is on a private Docker network and is not published. Compose publishes API port 8080 to the local machine only; the Vite proxy can reach it. For remote environments use HTTPS and a same-origin application gateway.
+| Variable | Required setting |
+|---|---|
+| `DATABASE_URL` | `jdbc:postgresql://APPROVED_DB_HOST:5432/APPROVED_DB?sslmode=verify-full` with approved CA/hostname; never use the example literally |
+| `DATABASE_USER`, `DATABASE_PASSWORD` | Dedicated server-side connection credentials |
+| `SECURE_COOKIE` | `true` for HTTPS deployment |
+| `API_DOCS_ENABLED` | `false` unless isolated staging access is controlled |
+| `PORT` | Host-provided HTTP port, default `8080` behind TLS gateway |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | First deployment only; password >=16 characters, supplied through secrets; remove after initial forced password replacement |
 
-The Docker image runs as a non-root account. Its build compiles but skips executing tests; CI must execute `mvn verify` separately with Docker/Testcontainers. A passing web build is not sufficient to release this application.
+For a private non-default schema, pre-provision it with the correct owner/grants and use the approved JDBC `currentSchema` plus `SPRING_FLYWAY_DEFAULT_SCHEMA`/`SPRING_FLYWAY_SCHEMAS` consistently. Verify migration and runtime search paths in staging. Never expose database/service-role credentials to Vite or Android. Do not disable certificate validation to make connectivity work.
 
-## Web: Vercel
+## 2. Build/test and backend deployment
 
-The Vercel connector is enabled, but no project was created and no account settings were changed. Use repository root as the Vercel root, `npm ci` for installation, `npm run build` as build command, and `apps/web/dist` as the output directory.
-
-Frontend code uses only relative `/api/v1/...` URLs. Before deploying, generate a root `vercel.json` using your actual HTTPS backend origin:
+Use Node 24+, Java 21, Maven 3.9+, Android SDK 35 for the full verification environment:
 
 ```sh
-API_ORIGIN=https://your-api-host node infrastructure/configure-vercel.mjs
+npm ci
+npm test
+npm run lint
+npm run build
+(cd backend && mvn -B verify)
+docker build -t smart-dukaan-api:release backend
 ```
 
-This creates route configuration (not a secret). Review it, then use it for your Vercel deployment. `/api/:path*` must be proxied to the backend before the SPA fallback. Do not use a VITE secret or call localhost from the deployed browser. Verify Set-Cookie forwarding and SameSite/Secure behavior through the deployed proxy. Never enable wildcard credentialed CORS as a shortcut.
+Deploy that image to the approved Render/Railway Docker service, with `backend` as build context when the provider builds it. Image runs non-root; its Dockerfile skips test execution, so the prior CI/test gate is mandatory. Spring health endpoint: `/api/v1/health`. TLS terminates at the provider/gateway; restrict direct API origin access and trust forwarded headers only from that gateway. No production hostname or deployment ID is configured by this runbook.
 
-`npm run dev` uses `API_PROXY_TARGET` only on the dev-server side; default is `http://127.0.0.1:8080`. This address is not bundled into frontend API calls.
+Flyway runs **V1–V4** on startup. V4 retains new purchase tender methods; historical NULL methods mean unknown. Validate fresh install and upgrade from a copy of the previous schema, row counts, tenant references and append-only triggers. Never edit an applied migration or disable financial immutability triggers in normal operation. Do not start old application binaries against changed financial semantics without an approved rollback plan. Database restore is not a casual code rollback.
 
-## Managed PostgreSQL / Supabase
+## 3. Same-origin web deployment on Vercel
 
-A managed database can be used through JDBC, without changing the Spring authentication model. Supabase connectivity is enabled in this conversation, but no project/schema was selected or mutated. Do not run the migration in a shared exposed Supabase public schema without first isolating it and reviewing API grants/RLS. Use a provider-supported direct/session PostgreSQL connection compatible with Flyway, transactions and row locks; do not silently use a transaction pooler that changes these semantics. Keep database credentials in the backend host only.
+Use repository root, Node 24+, install `npm ci`, build `npm run build`, output `apps/web/dist`. Before deployment, set `API_ORIGIN` to the **approved public HTTPS backend origin**, with no path, query, credentials or localhost address:
 
-## Migrations
+```sh
+node infrastructure/configure-vercel.mjs
+```
 
-Flyway applies `backend/src/main/resources/db/migration/V1__identity_platform.sql` at startup. Never edit applied migrations after a real deployment; add a new versioned migration. Back up before schema changes. Use a migration-capable role during deployment and plan a restricted runtime role. Test a clean install and upgrade in staging. Plan names/prices are initial product configuration, not recorded payments.
+The command consumes `API_ORIGIN` from the environment and writes ignored `vercel.json`. Review API-first rewrite and security/cache headers. Deploy the audited commit/config through the approved Vercel project (none selected/created here). `/api/:path*` must proxy to Spring before the SPA fallback. Keep API calls relative to the web origin. Never enable wildcard credentialed CORS or add browser localhost calls.
 
-To inspect generated OpenAPI locally, set `API_DOCS_ENABLED=true`, start Spring, and visit `/swagger-ui/index.html` or `/v3/api-docs` on the API. Disable this in production unless access is controlled.
+Verify on actual HTTPS: Set-Cookie forwarding, Secure/HttpOnly/SameSite=Strict session, CSRF mutation rejection, cross-site rejection, subscription/tenant/branch enforcement, CSP compatibility with camera/PDF/BLE, API `no-store`, SW revalidation, hashed asset caching. Do not cache private API responses at CDN edges. Origin configuration tests are not proof that the deployed proxy behaves correctly.
 
-## Backup / restore procedure (operator-run; not automated or tested here)
+PWA assets must be served at origin root. Register the browser in Settings and load the permitted catalog online before offline tests. Test disconnect → queue multiple sales → close/reopen → reconnect; retain payload UUIDs and conflicts. A service worker caches the shell, not durable off-device invoice backups. Preview port 4173 serves production web assets, not a running backend.
 
-1. Enable managed PostgreSQL encrypted backups/PITR with separate retention and access controls.
-2. Use `pg_dump --format=custom` with a dedicated backup role and an owner-only `.pgpass` file or provider secret injection. Do not put passwords in command arguments, source control, chat, or logs.
-3. Encrypt the resulting dump with an approved tool/KMS (for example age), then store it in restricted object storage outside Git. Encryption keys must not share the dump's access boundary.
-4. In an isolated staging database, decrypt a backup and use `pg_restore --no-owner --exit-on-error`. Verify schema/migration history, user isolation, counts, and a login/business/subscription flow.
-5. Record recovery point/time and perform regular restore drills. Financial ledger reconciliation must be added when financial modules are implemented.
+## 4. Android configured/signed release
 
-Do not delete Compose's `postgres` volume to reset a real installation. It contains the database. No backup files should be checked into this repository.
+In an Android build environment, inject `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` from a protected signing store. Do not create or expose signing secrets in Git/chat. Set `API_BASE_URL` below from the approved environment, ending in `/api/v1/`:
 
-## Android
+```sh
+cd apps/android
+./gradlew -PAPI_BASE_URL="$API_BASE_URL" assembleDebug assembleRelease testDebugUnitTest
+# Inspect the actual resulting file names before running these commands:
+apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+sha256sum app/build/outputs/apk/release/app-release.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
 
-No Android app or signed APK is produced in this foundation release. Android/Room/WorkManager/ML Kit/ESC-POS implementations and physical device validation remain later work; no hardware compatibility is asserted.
+Without signing secrets, release output is **unsigned** (normally `app-release-unsigned.apk`). CI defaults to an intentionally invalid endpoint. Do not distribute that as a functional production build. Validate device installs/upgrades, minSdk 26 compatibility, Keystore, Room process-death/restart, WorkManager/doze, permission denial and physical scanner/printer behavior. These steps require real test devices/emulators and were not executed in the sandbox.
+
+## 5. Backup and isolated restore drill
+
+Enable managed encrypted backups/PITR with approved off-site retention first. `infrastructure/backup.sh` additionally requires PostgreSQL 17 `pg_dump`, age, a secret-injected PG connection, `BACKUP_AGE_RECIPIENT` (public recipient) and a writable `BACKUP_DIRECTORY`. Build the helper from `infrastructure` context:
+
+```sh
+docker build -f infrastructure/backup.Dockerfile -t smart-dukaan-backup infrastructure
+# In a secret-managed job with pg_dump/age installed and PG* already injected:
+BACKUP_DIRECTORY=/approved/backup-volume infrastructure/backup.sh
+```
+
+The non-root helper requires a writable mounted directory. Schedule it externally, alert on failure, verify generated `.sha256`, and copy encrypted dumps to restricted off-site storage. A local volume alone is not a backup. Keep private age identities separately recoverable.
+
+On an **isolated, explicitly approved restore database**, with PG* set to that target and owner-only temporary storage:
+
+```sh
+umask 077
+sha256sum -c "$ENCRYPTED_BACKUP.sha256"
+age --decrypt --identity "$AGE_IDENTITY_FILE" --output "$RESTORE_DUMP" "$ENCRYPTED_BACKUP"
+pg_restore --no-owner --exit-on-error --dbname="$RESTORE_DATABASE" "$RESTORE_DUMP"
+# Remove plaintext only after required verification, under the approved retention policy.
+```
+
+Never point restore at the live database. Verify Flyway history, schema/constraints/triggers, inventory/movement reconciliation, sale/payment/tax/return totals, party debt, cash/expenses, tenant separation and login; measure RPO/RTO and recovery time, record operator/date/output checksums. Backup encryption and restoration have **not been executed** in this sandbox (pg_dump/age/Docker unavailable).
+
+## 6. Monitoring and go-live acceptance
+
+Configure provider health/availability/latency/5xx alerts, DB pool/storage/backup monitoring, stock conflict/blocked sync escalation and an on-call owner. Review log redaction; never log credentials, sessions, CSRF tokens, request financial/customer bodies or signing secrets. Current source does not provide a complete monitoring/alerting deployment. Apply edge rate/body-size limits, secret rotation and retention jobs. Complete security/accountant/hardware/manual load acceptance in RELEASE-CHECKLIST.md, then obtain explicit release approval. CI alone is not a go-live decision.

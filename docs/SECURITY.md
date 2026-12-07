@@ -2,7 +2,7 @@
 
 ## Trust boundary
 
-All protected business operations must derive the business from the authenticated session. The currently implemented owner endpoint is `/businesses/current`; it ignores client tenant parameters. Administrative routes are protected by Spring Security's `SUPER_ADMIN` authority. Future employee/retail endpoints must add explicit permission and branch checks; role names in a check constraint are not a complete permissions system.
+All protected business operations must derive the business from the authenticated session. The context endpoint `/businesses/current` ignores client tenant parameters and restricts employees to their assigned branch. Administrative routes are protected by Spring Security's `SUPER_ADMIN` authority. Retail endpoints enforce server-side role permissions and branch checks. Tests cover employee restrictions and tenant isolation; a full security review is still required.
 
 PostgreSQL is accessed only by Spring. Do not expose the application tables through a public REST API or grant anonymous/authenticated Supabase roles access to them. The current migration assumes a private, dedicated PostgreSQL database; it does not enable Supabase RLS. Before selecting Supabase as a host, use a private non-exposed schema, least-privilege JDBC role, and review all API grants/RLS. No service-role database key belongs in the browser.
 
@@ -18,12 +18,28 @@ PostgreSQL is accessed only by Spring. Do not expose the application tables thro
 
 ## Integrity
 
-Business creation, owner/branch/subscription insertion, and its audit event are transactional. Business mutations lock the business row and append an audit entry. Login identifiers are normalized lowercase. Database UUIDs, foreign keys, role constraints, unique emails, subscription uniqueness, decimal pricing and timestamptz constrain stored data. There is no runtime sales/accounting subsystem yet.
+Business creation, owner/branch/subscription insertion, and its audit event are transactional. Business mutations lock the business row and append an audit entry. Login identifiers are normalized lowercase. Database UUIDs, foreign keys, role constraints, unique emails, subscription uniqueness, decimal pricing and timestamptz constrain stored data. Retail transactions lock stock, validate decimal totals and use durable UUID idempotency. V3 rejects updates/deletes on financial history and audit rows; composite foreign keys prevent cross-tenant actor/device and inventory references.
 
 The API validates request bodies and allowlists list sorting/filter values. Search wildcard characters are escaped. Errors do not return stack traces or raw database messages. Expiry is metadata, not payment recognition. Health probes query the database but expose only status/service name.
 
 ## Release blockers
 
-Not production-approved: administrator MFA/passkeys, password recovery, bootstrap race handling, endpoint security review against a running JVM, retention/cleanup of sessions and login attempts, global rate limits/request size limits, security headers/TLS at the edge, least-privilege database credentials, encrypted backups and tested restores, branch permissions, full audit policy, and dependency review/CI execution are still required. Concurrent business profile edits currently use last writer wins; financial records must never adopt that strategy.
+Not production-approved: administrator MFA/passkeys, password recovery, independent endpoint penetration review, retention/cleanup of sessions and login attempts, global rate limits/request size limits, security headers/TLS at the edge, least-privilege database credentials, encrypted backups and tested restores, physical-device permissions review, full audit policy, and ongoing dependency review are still required. Spring/PostgreSQL integration CI has executed successfully; it does not replace a penetration test. Concurrent business profile edits currently use last writer wins; financial records must never adopt that strategy.
 
-No sales or customer data is cached by a service worker. Offline checkout is not available. Do not add an optimistic “synced” indicator until a real server acknowledgement exists.
+The service worker caches only the public application shell, never authenticated API responses. IndexedDB and Android Room intentionally retain tenant/user-scoped catalog and invoice data for offline billing. These stores are not application-level encrypted: require device encryption, screen locks and controlled browser profiles. XSS or a compromised unlocked device can access offline records. A pending invoice is not synchronized until a real server acknowledgement is persisted. Never clear data with unresolved pending/conflict entries. Review retention, revocation during disconnection, shared-device policy and device-loss handling before rollout.
+
+
+## Final audit fixes (2026-12-06)
+
+- Transaction replay now checks the original actor/reference in the append-only audit trail before returning a stored result. Cross-actor replay is denied even with the original UUID and exact payload. Replay evidence depends on retaining those audit records; do not prune them independently of financial/idempotency history.
+- Explicit 401/403 at web session restoration clears offline identity, not pending invoices. Privileged/mandatory-password-change identities also invalidate the previous cached identity. Disconnected revocation cannot be learned instantly; device-loss/offline authorization policy remains a release gate.
+- Initial administrator creation is serialized by a transaction-scoped PostgreSQL advisory lock, with a concurrent bootstrap regression test.
+- Cashiers can create zero-limit customer records but cannot grant a nonzero credit limit through creation; manager/finance approval is required. Customer edit remains manager/owner-only. This closes an inconsistent create-versus-update credit authorization boundary.
+- Paid-credit returns are capped by locked current debt to avoid negative customer balances. Profit reporting excludes collected tax. New purchase records retain payment method; historical NULL methods remain unknown.
+- Generated Vercel policy adds HSTS, SW revalidation and API no-store, with origin/routing tests. It still requires validation on the actual deployed proxy, and does not configure backend-provider edge access/rate limits.
+
+The audit inspected SQL construction: dynamic table/sort identifiers come from server allowlists and values use JDBC parameters. That review and integration tests are not an exhaustive SQL injection proof. Spring's built-in CSRF is disabled in favor of the explicit cookie-session CSRF filter; authenticated unsafe requests require `X-CSRF-Token` and reject cross-site Fetch Metadata. Native clients use the same API checks, not an authorization bypass.
+
+Account-specific login throttling exists; distributed/IP rate limiting, maximum request bodies, session/login-attempt retention, MFA/recovery, deployment secret/CA review, and an independent security assessment remain blocking operational work. npm audit reported zero advisories; no equivalent Maven/Gradle/container vulnerability scan is claimed. No secret values were requested from cloud connectors or committed. A filename-level credential-artifact review is not a professional historical secret scan.
+
+Idempotency hashes now sort map keys to remain stable across JVM launches. Historical party-payment records hashed a two-key Map.of in randomized iteration order; both exact legacy permutations remain accepted for the same payload. The actor check and changed-payload conflict check still apply; financial/idempotency history is not rewritten.
