@@ -880,13 +880,19 @@ class PlatformIntegrationTest {
       shop.branch(),
       encoder.encode(PASSWORD)
     );
+    Session manager = login("replay-manager@example.test", PASSWORD);
+    // An unrelated audit event with an attacker-chosen matching UUID must not
+    // establish ownership of the original financial transaction.
     send(
       "POST",
-      "/returns",
-      login("replay-manager@example.test", PASSWORD),
-      input,
-      key
-    ).andExpect(status().isForbidden());
+      "/devices",
+      manager,
+      Map.of("id", key, "name", "Unrelated reference"),
+      null
+    ).andExpect(status().isOk());
+    send("POST", "/returns", manager, input, key).andExpect(
+      status().isForbidden()
+    );
     send("POST", "/returns", shop.session(), input, key).andExpect(
       status().isOk()
     );

@@ -91,13 +91,28 @@ class RetailService {
     if (!prior.isEmpty()) {
       // Replays must not bypass device/branch checks inside the original action.
       // Every committed operation writes its actor and reference to the audit trail.
+      String originalAction = switch (operation) {
+        case "adjustment" -> "STOCK_ADJUSTED";
+        case "transfer" -> "STOCK_TRANSFERRED";
+        case "sale" -> "SALE_COMPLETED";
+        case "purchase" -> "PURCHASE_CONFIRMED";
+        case "supplier-payment" -> "SUPPLIER_PAID";
+        case "customer-payment" -> "CUSTOMER_PAYMENT_RECEIVED";
+        case "expense" -> "EXPENSE_RECORDED";
+        case "return" -> "SALE_RETURNED";
+        case "cash-adjustment" -> "CASH_ADJUSTED";
+        default -> throw new IllegalArgumentException(
+          "Unknown transaction operation"
+        );
+      };
       if (
         db.queryForObject(
-          "select count(*) from audit_logs where business_id=? and actor_id=? and details->>'reference'=?",
+          "select count(*) from audit_logs where business_id=? and actor_id=? and details->>'reference'=? and action=?",
           Integer.class,
           b,
           AuthController.actor().id(),
-          key.toString()
+          key.toString(),
+          originalAction
         ) == 0
       ) throw new ResponseStatusException(
         FORBIDDEN,
