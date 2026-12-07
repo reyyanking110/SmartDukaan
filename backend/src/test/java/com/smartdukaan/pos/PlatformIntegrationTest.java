@@ -1328,7 +1328,7 @@ class PlatformIntegrationTest {
         owner,
         Map.of("currentPassword", temporary, "newPassword", PASSWORD)
       ).statusCode()
-    ).isEqualTo(204);
+    ).isEqualTo(200);
     owner = liveLogin("http-owner@example.test", PASSWORD);
     assertThat(live("GET", "/branches", owner, null).statusCode()).isEqualTo(
       200
