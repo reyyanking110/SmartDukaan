@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
     "app.bootstrap-email=",
     "app.bootstrap-password=",
     "app.secure-cookie=false",
+    "app.credential-recovery-enabled=true",
   }
 )
 @AutoConfigureMockMvc
@@ -1179,5 +1180,67 @@ class PlatformIntegrationTest {
       .andExpect(jsonPath("$.returned_tax").value(0.02))
       .andExpect(jsonPath("$.net_sales").value(0))
       .andExpect(jsonPath("$.gross_profit").value(0));
+  }
+
+  @Test
+  void operatorRecoveryRevokesSessionsAndRequiresPasswordReplacement() throws Exception {
+    Shop shop = shop("recovery@example.test");
+    UUID owner = db.queryForObject(
+      "select id from users where email='recovery@example.test'",
+      UUID.class
+    );
+    Session admin = login("admin@example.test", PASSWORD);
+    String replacement = "Synthetic-recovery-passphrase-2026";
+    send(
+      "POST",
+      "/admin/users/" + owner + "/credentials",
+      shop.session(),
+      Map.of(
+        "temporaryPassword",
+        replacement,
+        "reason",
+        "Synthetic verification"
+      ),
+      null
+    ).andExpect(status().isForbidden());
+    send(
+      "POST",
+      "/admin/users/" + owner + "/credentials",
+      admin,
+      Map.of(
+        "temporaryPassword",
+        replacement,
+        "reason",
+        "Synthetic verification"
+      ),
+      null
+    ).andExpect(status().isNoContent());
+    send("GET", "/auth/me", shop.session(), null, null).andExpect(
+      status().isUnauthorized()
+    );
+    Session recovered = login("recovery@example.test", replacement);
+    send("GET", "/auth/me", recovered, null, null)
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.mustChangePassword").value(true));
+    send(
+      "GET",
+      "/products?branchId=" + shop.branch(),
+      recovered,
+      null,
+      null
+    ).andExpect(status().isForbidden());
+    assertThat(
+      db.queryForObject(
+        "select count(*) from audit_logs where action='CREDENTIAL_RECOVERY'",
+        Integer.class
+      )
+    ).isEqualTo(1);
+    assertThat(
+      db.queryForObject(
+        "select password_hash from users where id=?",
+        String.class,
+        owner
+      )
+    ).doesNotContain(replacement);
   }
 }

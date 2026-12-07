@@ -5,6 +5,18 @@ plugins {
  id("com.google.devtools.ksp")
 }
 val apiUrl = providers.gradleProperty("API_BASE_URL").orElse("https://configure-your-backend.invalid/api/v1/")
+val signingVariables = listOf("ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD")
+val hasExternalSigning = signingVariables.all { !System.getenv(it).isNullOrBlank() }
+val stagingApi = providers.gradleProperty("STAGING_API_BASE_URL").orElse("https://configure-staging.invalid/api/v1/")
+fun safeStagingApi(): String {
+ val value=stagingApi.get()
+ val uri=java.net.URI(value)
+ require(uri.scheme=="https" && uri.host!=null && !uri.host.endsWith(".invalid") && uri.host!="localhost" &&
+   !uri.host.matches(Regex("[0-9.]+")) && !uri.host.contains(":") && uri.rawUserInfo==null && uri.rawQuery==null && uri.rawFragment==null && uri.path=="/api/v1/" && !value.contains('"') && !value.contains('\\')) {
+  "STAGING_API_BASE_URL must be an approved HTTPS hostname ending in /api/v1/, without credentials/query/fragment"
+ }
+ return value
+}
 android {
  namespace = "com.smartdukaan.pos"
  compileSdk = 35
@@ -12,7 +24,7 @@ android {
   applicationId = "com.smartdukaan.pos"
   minSdk = 26
   targetSdk = 35
-  versionCode = 2
+  versionCode = providers.gradleProperty("ANDROID_VERSION_CODE").orElse("2").get().toInt().also { require(it>0) }
   versionName = "0.2.0"
   buildConfigField("String", "API_BASE_URL", "\"${apiUrl.get()}\"")
   testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -21,14 +33,23 @@ android {
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
  signingConfigs {
-  if (System.getenv("ANDROID_KEYSTORE_PATH") != null) create("production") {
+  if (hasExternalSigning) create("external") {
    storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
    storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
    keyAlias = System.getenv("ANDROID_KEY_ALIAS")
    keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
   }
  }
- buildTypes { release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"); signingConfig = signingConfigs.findByName("production") } }
+ buildTypes { release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"); signingConfig = signingConfigs.findByName("external") }
+  create("staging") {
+   initWith(getByName("release"))
+   applicationIdSuffix = ".staging"
+   versionNameSuffix = "-staging"
+   matchingFallbacks += listOf("release")
+   buildConfigField("String", "API_BASE_URL", "\"${stagingApi.get()}\"")
+  }
+ }
+
 }
 dependencies {
  implementation(platform("androidx.compose:compose-bom:2025.04.01"))
@@ -49,4 +70,14 @@ dependencies {
  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
  implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
  testImplementation("junit:junit:4.13.2")
+}
+
+// Reference debug/unsigned release CI stays available. Staging can never silently
+// fall back to debug/unsigned signing or the invalid placeholder API endpoint.
+tasks.matching { it.name == "preStagingBuild" }.configureEach {
+ doFirst {
+  require(hasExternalSigning) { "Staging requires all four externally supplied ANDROID signing variables" }
+  require(file(System.getenv("ANDROID_KEYSTORE_PATH")).isFile) { "External signing file is unavailable" }
+  safeStagingApi()
+ }
 }

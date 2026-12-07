@@ -1,0 +1,50 @@
+name: Dependency and container security audit
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '**/pom.xml'
+      - '**/*.gradle.kts'
+      - '**/package-lock.json'
+      - '**/Dockerfile'
+      - '.github/workflows/security-audit.yml'
+permissions:
+  contents: read
+jobs:
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npm audit --audit-level=high
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Resolve backend dependency SBOM
+        working-directory: backend
+        run: mvn -B -DskipTests org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: sbom
+          scan-ref: backend/target/bom.json
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          format: table
+      - name: Build backend image (no deployment)
+        run: docker build -t smart-dukaan-api:audit backend
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: smart-dukaan-api:audit
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          format: table
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-dependency-sbom
+          path: backend/target/bom.json

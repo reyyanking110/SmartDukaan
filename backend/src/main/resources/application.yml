@@ -17,6 +17,7 @@ app:
   bootstrap-email: ${BOOTSTRAP_ADMIN_EMAIL:}
   bootstrap-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
   secure-cookie: ${SECURE_COOKIE:true}
+  credential-recovery-enabled: ${CREDENTIAL_RECOVERY_ENABLED:false}
 springdoc:
   api-docs:
     enabled: ${API_DOCS_ENABLED:false}
