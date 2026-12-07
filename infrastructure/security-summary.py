@@ -24,3 +24,11 @@ for result in data.get("Results", []):
     if count >= 40:
         break
 print(f"Published {count} high/critical package findings (at most 40); the scan step controls failure.")
+
+# Retain full scanner JSON as an artifact; this summary never changes its verdict.
+from collections import Counter
+severities = Counter(
+    v.get("Severity", "UNKNOWN")
+    for r in data.get("Results", []) for v in r.get("Vulnerabilities", [])
+)
+print("Scanner severity totals: " + json.dumps(dict(sorted(severities.items()))))

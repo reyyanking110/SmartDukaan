@@ -34,7 +34,16 @@ jobs:
           cache: maven
       - name: Resolve backend dependency SBOM
         working-directory: backend
-        run: mvn -B -DskipTests org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom
+        run: |
+          mvn -B -DskipTests org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom
+          mvn -B dependency:tree -DoutputFile=target/dependency-tree.txt
+          python3 - <<'PY'
+          import json
+          bom=json.load(open('target/bom.json'))
+          for c in bom.get('components', []):
+            if c.get('group','').startswith(('org.springframework','org.apache.tomcat','com.fasterxml.jackson','tools.jackson','org.postgresql')):
+              print('Resolved dependency:', c.get('group'), c.get('name'), c.get('version'))
+          PY
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: sbom
@@ -52,6 +61,7 @@ jobs:
           name: backend-dependency-security
           path: |
             backend/target/bom.json
+            backend/target/dependency-tree.txt
             security-report.json
   backend-image:
     runs-on: ubuntu-latest

@@ -95,7 +95,9 @@ tasks.register("securityBom") {
  doLast {
   val components = listOf("debugRuntimeClasspath", "releaseRuntimeClasspath", "stagingRuntimeClasspath")
    .flatMap { name ->
-    configurations.getByName(name).incoming.resolutionResult.allComponents.mapNotNull {
+    val configuration = configurations.getByName(name)
+    configuration.resolvedConfiguration.rethrowFailure()
+    configuration.incoming.resolutionResult.allComponents.mapNotNull {
      it.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier
     }
    }.distinctBy { "${it.group}:${it.module}:${it.version}" }.sortedBy { "${it.group}:${it.module}:${it.version}" }
