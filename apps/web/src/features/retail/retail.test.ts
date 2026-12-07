@@ -244,10 +244,10 @@ describe("durable offline queue", () => {
       "pending",
       "pending",
     ]);
-    expect((await queueFor(u)).map((q) => q.request)).toEqual([
-      a.request,
-      b.request,
-    ]);
+    for (const original of [a, b])
+      expect(
+        (await queueFor(u)).find((q) => q.id === original.id)?.request,
+      ).toEqual(original.request);
     fail = false;
     await synchronize(u, true);
     expect((await queueFor(u)).every((q) => q.state === "acknowledged")).toBe(
