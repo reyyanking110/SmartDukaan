@@ -575,7 +575,7 @@ class RetailService {
         "Invalid purchase payment."
       );
       db.update(
-        "insert into purchases(id,business_id,branch_id,supplier_id,invoice_number,total,paid,actor_id) values(?,?,?,?,?,?,?,?)",
+        "insert into purchases(id,business_id,branch_id,supplier_id,invoice_number,total,paid,actor_id,method) values(?,?,?,?,?,?,?,?,?)",
         key,
         b,
         input.branchId(),
@@ -583,7 +583,8 @@ class RetailService {
         input.invoiceNumber(),
         total,
         input.paid(),
-        AuthController.actor().id()
+        AuthController.actor().id(),
+        input.method()
       );
       for (var item : sorted) {
         db.update(

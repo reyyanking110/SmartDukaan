@@ -65,7 +65,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [notice]);
   function login(u: User) {
-    if (u.role === "SUPER_ADMIN" || u.mustChangePassword) void forgetIdentity();
     setCsrf(u.csrfToken);
     setUser(u);
     void rememberIdentity(u).catch(() => {});

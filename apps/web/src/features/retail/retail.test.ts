@@ -9,6 +9,8 @@ import {
   queueFor,
   scopeFor,
   synchronize,
+  rememberIdentity,
+  offlineIdentity,
 } from "./offline";
 import type { QueuedSale } from "./offline";
 import { escPos } from "./escpos";
@@ -202,5 +204,62 @@ describe("durable offline queue", () => {
     await expect(synchronize(a, true)).rejects.toThrow("original cashier");
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect((await queueFor(a))[0].state).toBe("pending");
+  });
+  it("clears stale offline access when a privileged or temporary identity signs in", async () => {
+    const u = user();
+    await rememberIdentity(u);
+    expect((await offlineIdentity())?.id).toBe(u.id);
+    await rememberIdentity({ ...u, mustChangePassword: true });
+    expect(await offlineIdentity()).toBeNull();
+    await rememberIdentity(u);
+    await rememberIdentity({ ...u, role: "SUPER_ADMIN" });
+    expect(await offlineIdentity()).toBeNull();
+  });
+  it("retains multiple failed uploads and recovers each with the original UUID", async () => {
+    const u = user(),
+      a = entry(u),
+      b = entry(u);
+    await enqueue(a, [product]);
+    await enqueue(b, [product]);
+    let fail = true;
+    const fetcher = vi
+      .fn()
+      .mockImplementation((url: string) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(
+              url.endsWith("/auth/me")
+                ? u
+                : fail
+                  ? { message: "Upstream unavailable" }
+                  : { invoice_number: "ACK" },
+            ),
+            { status: url.endsWith("/auth/me") || !fail ? 200 : 503 },
+          ),
+        ),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    await synchronize(u, true);
+    expect((await queueFor(u)).map((q) => q.state)).toEqual([
+      "pending",
+      "pending",
+    ]);
+    expect((await queueFor(u)).map((q) => q.request)).toEqual([
+      a.request,
+      b.request,
+    ]);
+    fail = false;
+    await synchronize(u, true);
+    expect((await queueFor(u)).every((q) => q.state === "acknowledged")).toBe(
+      true,
+    );
+    for (const id of [a.id, b.id])
+      expect(
+        fetcher.mock.calls.filter(
+          ([url, options]) =>
+            url.endsWith("/sync/sales") &&
+            options.headers["Idempotency-Key"] === id,
+        ),
+      ).toHaveLength(2);
   });
 });

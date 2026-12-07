@@ -410,7 +410,7 @@ class RetailController {
     var a = java.sql.Timestamp.from(start);
     var z = java.sql.Timestamp.from(end);
     var result = db.queryForMap(
-      "select coalesce(sum(total),0) as sales,coalesce(sum(cogs),0) as cogs,count(*) as transactions,coalesce(sum(paid),0) as sale_payments from sales where business_id=? and branch_id=? and occurred_at>=? and occurred_at<?",
+      "select coalesce(sum(total),0) as sales,coalesce(sum(tax),0) as sales_tax,coalesce(sum(cogs),0) as cogs,count(*) as transactions,coalesce(sum(paid),0) as sale_payments from sales where business_id=? and branch_id=? and occurred_at>=? and occurred_at<?",
       b,
       branchId,
       a,
@@ -424,6 +424,23 @@ class RetailController {
       z
     );
     result.putAll(returns);
+    // Tax collected is a liability, not revenue. Cumulative rounding makes
+    // fractional returns reverse exactly the original line tax on the final return.
+    BigDecimal returnedTax = db.queryForObject(
+      "select coalesce(sum(round(tax*cumulative/quantity,2)-round(tax*(cumulative-returned_quantity)/quantity,2)),0) from (" +
+        "select si.tax,si.quantity,ri.quantity as returned_quantity,r.created_at," +
+        "sum(ri.quantity) over(partition by ri.sale_item_id order by r.created_at,r.id rows unbounded preceding) as cumulative " +
+        "from return_items ri join returns r on r.business_id=ri.business_id and r.id=ri.return_id " +
+        "join sale_items si on si.business_id=ri.business_id and si.id=ri.sale_item_id " +
+        "where r.business_id=? and r.branch_id=?) reversals where created_at>=? and created_at<?",
+      BigDecimal.class,
+      b,
+      branchId,
+      a,
+      z
+    );
+    result.put("returned_tax", returnedTax);
+
     BigDecimal expenses = db.queryForObject(
         "select coalesce(sum(amount),0) from expenses where business_id=? and branch_id=? and expense_date>=? and expense_date<=?",
         BigDecimal.class,
@@ -440,9 +457,10 @@ class RetailController {
         a,
         z
       );
-    BigDecimal netSales = Amounts.decimal(result.get("sales")).subtract(
-        Amounts.decimal(result.get("returned"))
-      ),
+    BigDecimal netSales = Amounts.decimal(result.get("sales"))
+        .subtract(Amounts.decimal(result.get("returned")))
+        .subtract(Amounts.decimal(result.get("sales_tax")))
+        .add(returnedTax),
       netCogs = Amounts.decimal(result.get("cogs")).subtract(
         Amounts.decimal(result.get("reversed_cogs"))
       ),

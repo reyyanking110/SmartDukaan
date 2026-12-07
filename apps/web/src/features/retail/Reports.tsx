@@ -64,7 +64,7 @@ export function Reports({
 }) {
   const max = Math.max(1, ...summary.daily.map((d) => Number(d.sales))),
     stats = [
-      ["Net sales", summary.net_sales, "After returns"],
+      ["Net sales", summary.net_sales, "After returns, excluding tax"],
       ["Gross profit", summary.gross_profit, "Net sales − net COGS"],
       ["Operating expenses", summary.expenses, "Dated expense records"],
       [

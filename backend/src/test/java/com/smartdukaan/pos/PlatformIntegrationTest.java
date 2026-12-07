@@ -874,4 +874,169 @@ class PlatformIntegrationTest {
       status().isOk()
     );
   }
+
+  @Test
+  void barcodeTransferBankSplitExpenseAndExpiryAreEnforced() throws Exception {
+    Shop shop = shop("audit-workflow@example.test");
+    UUID p = product(shop);
+    opening(shop, p, "5");
+    send(
+      "GET",
+      "/barcodes/1234567890123?branchId=" + shop.branch(),
+      shop.session(),
+      null,
+      null
+    )
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.id").value(p.toString()));
+    UUID target = UUID.randomUUID();
+    db.update(
+      "insert into branches(id,business_id,name) values(?,?,'Second')",
+      target,
+      shop.business()
+    );
+    UUID transfer = UUID.randomUUID();
+    var move = Map.of(
+      "sourceBranchId",
+      shop.branch(),
+      "targetBranchId",
+      target,
+      "productId",
+      p,
+      "quantity",
+      "2"
+    );
+    send("POST", "/stock-transfers", shop.session(), move, transfer).andExpect(
+      status().isOk()
+    );
+    send("POST", "/stock-transfers", shop.session(), move, transfer).andExpect(
+      status().isOk()
+    );
+    assertThat(
+      db.queryForObject(
+        "select quantity from inventory where branch_id=? and product_id=?",
+        java.math.BigDecimal.class,
+        target,
+        p
+      )
+    ).isEqualByComparingTo("2");
+    var request = new LinkedHashMap<String, Object>(sale(shop, p, "1"));
+    request.put(
+      "payments",
+      List.of(
+        Map.of("method", "CASH", "amount", "10"),
+        Map.of("method", "BANK", "amount", "100")
+      )
+    );
+    send(
+      "POST",
+      "/sales",
+      shop.session(),
+      request,
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+    send(
+      "POST",
+      "/expenses",
+      shop.session(),
+      Map.of(
+        "branchId",
+        shop.branch(),
+        "category",
+        "Utilities",
+        "note",
+        "Audit test",
+        "amount",
+        "5",
+        "method",
+        "CASH",
+        "expenseDate",
+        java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
+      ),
+      UUID.randomUUID()
+    ).andExpect(status().isOk());
+    String today = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString();
+    send(
+      "GET",
+      "/reports/summary?branchId=" +
+        shop.branch() +
+        "&from=" +
+        today +
+        "&to=" +
+        today,
+      shop.session(),
+      null,
+      null
+    )
+      .andExpect(status().isOk())
+      .andExpect(jsonPath("$.net_sales").value(100))
+      .andExpect(jsonPath("$.gross_profit").value(40))
+      .andExpect(jsonPath("$.net_operating_result").value(35))
+      .andExpect(jsonPath("$.cash_in_hand").value(5));
+    db.update(
+      "update subscriptions set expires_at=now()-interval '1 day' where business_id=?",
+      shop.business()
+    );
+    send(
+      "GET",
+      "/products?branchId=" + shop.branch(),
+      shop.session(),
+      null,
+      null
+    ).andExpect(status().isForbidden());
+    send(
+      "POST",
+      "/sales",
+      shop.session(),
+      request,
+      UUID.randomUUID()
+    ).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void bankPurchaseRetainsPaymentMethodWithoutInventingCash() throws Exception {
+    Shop shop = shop("bank-purchase@example.test");
+    UUID p = product(shop),
+      supplier = UUID.randomUUID(),
+      key = UUID.randomUUID();
+    db.update(
+      "insert into suppliers(id,business_id,name) values(?,?,'Bank supplier')",
+      supplier,
+      shop.business()
+    );
+    send(
+      "POST",
+      "/purchases",
+      shop.session(),
+      Map.of(
+        "branchId",
+        shop.branch(),
+        "supplierId",
+        supplier,
+        "invoiceNumber",
+        "BANK-1",
+        "items",
+        List.of(Map.of("productId", p, "quantity", "2", "unitCost", "60")),
+        "paid",
+        "120",
+        "method",
+        "BANK"
+      ),
+      key
+    ).andExpect(status().isOk());
+    assertThat(
+      db.queryForObject(
+        "select method from purchases where id=?",
+        String.class,
+        key
+      )
+    ).isEqualTo("BANK");
+    assertThat(
+      db.queryForObject(
+        "select count(*) from cash_movements where business_id=?",
+        Integer.class,
+        shop.business()
+      )
+    ).isZero();
+  }
 }
