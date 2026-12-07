@@ -54,3 +54,5 @@ Idempotency hashes now sort map keys to remain stable across JVM launches. Histo
 - A dependency/container security workflow is provided with failure gating. A configured scan is not an executed clean scan; inspect current CI results. Android dependency vulnerability scanning remains incomplete.
 
 The production NO-GO decision and independent security assessment requirements remain. Synthetic tests do not establish a secure live HTTPS/DB/OIDC deployment.
+
+Executed staging security scans exposed HIGH/CRITICAL dependency and image findings; these failures were retained and remediated, not allowlisted. Current remediation candidate uses Boot 3.5.16, Tomcat 10.1.63, Jackson BOM 2.21.9 and pgjdbc 42.7.15; the runtime image applies OS security upgrades. Compatibility and clean scan results must be checked on the final commit. A clean HIGH/CRITICAL scan would not cover Android, lower severity findings, unknown vulnerabilities or replace an independent assessment. Rebuild and rescan the exact deployable image, then approve/pin its immutable digest; floating upstream tags are not a reproducible-release guarantee.
