@@ -109,9 +109,14 @@ jobs:
             for line in report.read_text().splitlines()[:100]:
               print('::error::'+line[:2500].replace('%','%25'))
           lines=Path('android-build.log').read_text().splitlines() if Path('android-build.log').exists() else []
-          selected=[line for line in lines if line.startswith('e:') or 'FAILURE:' in line or 'What went wrong' in line or (line.startswith('> ') and not line.startswith('> Task')) or line.startswith('* ') or 'Execution failed' in line or 'requires' in line or 'daemon' in line.lower()] + lines[-15:]
-          for line in selected[:30]:
-            print('::error::'+line[:2500].replace('%','%25'))
+          selected=[]
+          for index,line in enumerate(lines):
+            if line.startswith('e:') or '* What went wrong:' in line or '* Where:' in line or 'Execution failed' in line:
+              selected.extend(lines[index:index+14])
+          if Path('staging-guard.log').exists():
+            selected.extend(Path('staging-guard.log').read_text().splitlines()[-30:])
+          for line in selected[:70]:
+            print('::error::'+line[:2000].replace('%','%25'))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
