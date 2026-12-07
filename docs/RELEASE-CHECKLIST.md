@@ -89,3 +89,13 @@ Staging scan admission also requires the **final** backend SBOM/image scans to p
 **Explicit current blocker:** the executed backend SBOM and built-image scans still report CRITICAL Spring WebMVC 6.2.19 findings `CVE-2026-47884` / `CVE-2026-47890` (scanner fixed version: 7.0.9). An approved compatible framework upgrade/backport and rescan is required before exposing staging. Boot 3.5.16 passing functional tests is not remediation for those findings. They remain failing gates, not accepted risk or ignored tests.
 
 Completed staging code verification: functional run [47800239825](https://github.com/reyyanking110/SmartDukaan/actions/runs/47800239825) passes all four jobs on `85069c1`, including absent-signing rejection. Security run [47800239745](https://github.com/reyyanking110/SmartDukaan/actions/runs/47800239745) remains failing on the explicit critical findings; npm audit passes. This split result is intentional evidence, not an all-green release claim. No staging or production deployment, signed staging APK, device installation or restore drill is claimed.
+
+### Spring WebMVC remediation review
+
+- [x] Vendor and GitHub advisories compared; exact baseline 6.2.19 falls within affected ranges.
+- [x] Enterprise 6.2.20 vs public 7.0.9+ availability documented; no unsupported Spring 7-on-Boot-3 override.
+- [x] Coordinated Boot 4 candidate includes Flyway, Security, servlet/test imports and Jackson compatibility adjustments.
+- [x] Added XSLT path rejection, SSE newline injection, legacy password and decimal/idempotency compatibility regressions.
+- [x] Added independently gated Gradle-resolved Android runtime scanning alongside Maven and image scans.
+- [ ] Confirm finalized code CI + scan results and artifact identities in DEPENDENCY-UPGRADE-REPORT.md (not an intermediate/cancelled run).
+- [ ] Independent upgrade/security review and all external operational acceptance gates remain required; no deployment is authorized by a green scanner alone.
