@@ -75,7 +75,8 @@ jobs:
           for report in pathlib.Path('target/surefire-reports').glob('TEST-*.xml'):
             for node in ET.parse(report).iter():
               if node.tag in ('failure','error'):
-                text=(node.get('message','')+' '+(node.text or ''))[:3500]
+                detail=node.get('message','')+' '+(node.text or '')
+                text=detail[:1800]+' ROOT CAUSE TAIL: '+detail[-1800:]
                 print('::error::'+text.replace('%','%25').replace('\n','%0A').replace('\r','%0D'))
           PY
       - uses: actions/upload-artifact@v4
