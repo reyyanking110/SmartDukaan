@@ -21,6 +21,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(
+  webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
   properties = {
     "app.bootstrap-email=",
     "app.bootstrap-password=",
@@ -50,6 +51,9 @@ class PlatformIntegrationTest {
     r.add("spring.datasource.username", () -> "postgres");
     r.add("spring.datasource.password", () -> "");
   }
+
+  @org.springframework.boot.test.web.server.LocalServerPort
+  int httpPort;
 
   @Autowired
   org.springframework.transaction.PlatformTransactionManager transactions;
@@ -1242,5 +1246,95 @@ class PlatformIntegrationTest {
         owner
       )
     ).doesNotContain(replacement);
+  }
+
+  java.net.http.HttpResponse<String> live(
+    String method,
+    String path,
+    Session session,
+    Object body
+  ) throws Exception {
+    var builder = java.net.http.HttpRequest.newBuilder(
+      java.net.URI.create("http://127.0.0.1:" + httpPort + "/api/v1" + path)
+    ).timeout(java.time.Duration.ofSeconds(15));
+    if (session != null) builder
+      .header(
+        "Cookie",
+        session.cookie().getName() + "=" + session.cookie().getValue()
+      )
+      .header("X-CSRF-Token", session.csrf());
+    builder.method(
+      method,
+      body == null
+        ? java.net.http.HttpRequest.BodyPublishers.noBody()
+        : java.net.http.HttpRequest.BodyPublishers.ofString(
+            json.writeValueAsString(body)
+          )
+    );
+    if (body != null) builder.header("Content-Type", "application/json");
+    return java.net.http.HttpClient.newHttpClient().send(
+      builder.build(),
+      java.net.http.HttpResponse.BodyHandlers.ofString()
+    );
+  }
+
+  Session liveLogin(String email, String password) throws Exception {
+    var response = live(
+      "POST",
+      "/auth/login",
+      null,
+      Map.of("email", email, "password", password)
+    );
+    assertThat(response.statusCode()).isEqualTo(200);
+    String token = response
+      .headers()
+      .firstValue("set-cookie")
+      .orElseThrow()
+      .split(";", 2)[0]
+      .substring("sd_session=".length());
+    return new Session(
+      new Cookie("sd_session", token),
+      json.readTree(response.body()).get("csrfToken").asText()
+    );
+  }
+
+  @Test
+  void actualHttpOnboardingHealthCookiesAndForcedChangeWork() throws Exception {
+    var health = live("GET", "/health", null, null);
+    assertThat(health.statusCode()).isEqualTo(200);
+    assertThat(
+      health.headers().firstValue("X-Request-ID").orElseThrow()
+    ).matches("[0-9a-f-]{36}");
+    Session admin = liveLogin("admin@example.test", PASSWORD);
+    var created = live(
+      "POST",
+      "/admin/businesses",
+      admin,
+      business("http-owner@example.test")
+    );
+    assertThat(created.statusCode()).isEqualTo(201);
+    String temporary = json
+      .readTree(created.body())
+      .get("temporaryPassword")
+      .asText();
+    Session owner = liveLogin("http-owner@example.test", temporary);
+    assertThat(live("GET", "/branches", owner, null).statusCode()).isEqualTo(
+      403
+    );
+    assertThat(
+      live(
+        "POST",
+        "/auth/password",
+        owner,
+        Map.of("currentPassword", temporary, "newPassword", PASSWORD)
+      ).statusCode()
+    ).isEqualTo(204);
+    owner = liveLogin("http-owner@example.test", PASSWORD);
+    assertThat(live("GET", "/branches", owner, null).statusCode()).isEqualTo(
+      200
+    );
+    assertThat(
+      live("GET", "/admin/overview", owner, null).statusCode()
+    ).isEqualTo(403);
   }
 }
