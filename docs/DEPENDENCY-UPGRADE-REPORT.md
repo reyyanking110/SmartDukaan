@@ -75,3 +75,7 @@ New Android scan resolves debug/release/staging runtime configurations with Grad
 ## Release decision
 
 No deployment authorized/performed. Keep PR #3 draft until final CI/scans and review finish. Even after these CVEs are remediated, endpoint/DB/TLS/IdP, signing, installation/upgrade, physical devices, restore, monitoring and live staging acceptance gates remain open. See RELEASE-CHECKLIST.md.
+
+## Final code rerun and review
+
+Final application commit `586a8b7c6f332c240c9452f7c56a142c84a2475a` passed [full CI 47898619704](https://github.com/reyyanking110/SmartDukaan/actions/runs/47898619704) and [all security jobs 47898620495](https://github.com/reyyanking110/SmartDukaan/actions/runs/47898620495). Final scan artifact IDs: Maven `16094714239`, Android `16095311544`, image `16095346886`; backend test artifact `16095496602`. These replace the earlier code-snapshot run identities above for final admission evidence. [FINAL-POST-UPGRADE-REVIEW.md](FINAL-POST-UPGRADE-REVIEW.md) documents the subsequent documentation-only review, unchanged endpoint/migration checks, secret scan and all remaining release gates. Approval to merge/deploy has not been granted.

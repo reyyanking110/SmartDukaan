@@ -101,3 +101,16 @@ Completed staging code verification: functional run [47800239825](https://github
 - [ ] Independent upgrade/security review and all external operational acceptance gates remain required; no deployment is authorized by a green scanner alone.
 
 The earlier WebMVC 6.2.19 critical-finding block is **historical**, superseded by the tested Boot 4/Framework 7 remediation above. Do not reopen staging just because these scanner gates pass: independent review and the existing signing, infrastructure and operational acceptance checkboxes remain mandatory.
+
+## Final post-upgrade review — approval pending
+
+See [FINAL-POST-UPGRADE-REVIEW.md](FINAL-POST-UPGRADE-REVIEW.md) for scope, endpoint/database compatibility, secret-scan triage and remaining gates.
+
+- [x] Reviewed `586a8b7`: all 56 application HTTP method/path pairs unchanged; auth/controller and client contracts preserved in source and tested scope.
+- [x] Confirmed V1–V4 byte-for-byte unchanged from merged baseline; synthetic upgrade/retention, existing PostgreSQL integration and legacy hash/password regressions pass.
+- [x] Reconfirmed final code CI `47898619704` and all security jobs `47898620495` SUCCESS on the same reviewed SHA; 37 backend tests remain enabled.
+- [x] Scanned tracked files and all unique text blobs in reviewed branch history; findings classified as synthetic tests or npm checksums, no real secret/signing-key finding identified.
+- [ ] Explicit human approval to merge PR #3 (still draft/open; not merged).
+- [ ] All operational release blockers in the final review, including historical snapshot restore/upgrade drill and real hosted/device acceptance. Source compatibility is not exhaustive live acceptance.
+
+This review changes documentation only. It neither authorizes deployment nor claims unperformed tests passed.
