@@ -9,10 +9,11 @@ plugins {
 val apiUrl = providers.gradleProperty("API_BASE_URL").orElse("https://configure-your-backend.invalid/api/v1/")
 val signingVariables = listOf("ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD")
 val hasExternalSigning = signingVariables.all { !System.getenv(it).isNullOrBlank() }
+require(hasExternalSigning || signingVariables.none { !System.getenv(it).isNullOrBlank() }) { "External signing configuration is incomplete" }
 val stagingApi = providers.gradleProperty("STAGING_API_BASE_URL").orElse("https://configure-staging.invalid/api/v1/")
 fun safeStagingApi(): String {
  val value=stagingApi.get()
- val uri=URI(value)
+ val uri=runCatching { URI(value) }.getOrElse { error("Invalid staging API URL") }
  require(uri.scheme=="https" && uri.host!=null && !uri.host.endsWith(".invalid") && uri.host!="localhost" &&
    !uri.host.matches(Regex("[0-9.]+")) && !uri.host.contains(":") && uri.rawUserInfo==null && uri.rawQuery==null && uri.rawFragment==null && uri.path=="/api/v1/" && !value.contains('"') && !value.contains('\\')) {
   "STAGING_API_BASE_URL must be an approved HTTPS hostname ending in /api/v1/, without credentials/query/fragment"
@@ -24,6 +25,7 @@ android {
  compileSdk = 35
  defaultConfig {
   applicationId = "com.smartdukaan.pos"
+  manifestPlaceholders["appLabel"] = "Smart Dukaan POS"
   minSdk = 26
   targetSdk = 35
   versionCode = providers.gradleProperty("ANDROID_VERSION_CODE").orElse("2").get().toInt().also { require(it>0) }
@@ -46,6 +48,7 @@ android {
   create("staging") {
    initWith(getByName("release"))
    applicationIdSuffix = ".staging"
+   manifestPlaceholders["appLabel"] = "Smart Dukaan POS - Staging"
    versionNameSuffix = "-staging"
    matchingFallbacks += listOf("release")
    buildConfigField("String", "API_BASE_URL", "\"${stagingApi.get()}\"")

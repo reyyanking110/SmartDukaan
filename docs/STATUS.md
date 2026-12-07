@@ -56,3 +56,13 @@ Cloud metadata was read only. Supabase returned existing projects, none explicit
 PR #1 is already merged (verified with GitHub); audit fixes are on the existing `arena/9c52b242-smartdukaan` branch and need a new PR for outstanding commits. The final delivery response records that PR and exact final commit.
 
 Audit CI run [47794363813](https://github.com/reyyanking110/SmartDukaan/actions/runs/47794363813) is green on `dce8d46`: web/database, browser/PWA, Spring/PostgreSQL and Android. This includes fractional tax reversals and cashier credit authorization. The subsequent `fbb0dd9` adds cross-JVM canonical/legacy idempotency-hash coverage and needs its own final verification below.
+
+## Controlled staging preparation
+
+Merged audit baseline confirmed: tested head `34af6a08c79af9849fbe58534f29eebd1caf1ecc`, merge `7987634e2ae5d257c54d833d02832e3a980b9d0a`; PR #2 is merged and its CI finished green. No production deployment followed.
+
+Prepared on the existing session branch (branch changes are not supported by this session): externally signed staging APK variant/workflow with endpoint/certificate checks; isolated application ID; strict staging DB profile/role template; health/correlation JSON telemetry and generic errors; private ingress admin MFA/rate-limit blueprint; opt-in audited operator recovery; security-scan workflow; synthetic V1→V4 upgrade and actual HTTP onboarding tests.
+
+Local results so far: 27 frontend/unit + 15 infrastructure tests pass (11 clean-schema constraints, 2 deployment configuration, 1 upgrade preservation/immutability, 1 ingress policy); web build/lint pass, zero lint warnings. YAML syntax parses for new workflows/profile. JVM/Android changes are under CI verification; an initial Gradle URI namespace error was fixed, not suppressed. Final CI evidence is appended after execution.
+
+**Not completed:** no approved staging API URL, DB/TLS/identity-provider configuration or signing secrets were supplied; no signed staging APK, signature/checksum verification, installation, staging deployment, actual PWA install, physical hardware, managed backup/restore or external MFA test. The manual signing job is intentionally not dispatched with invented values. Android dependency scanning and broader operational/security gates remain. See STAGING-ACCEPTANCE.md for supplied-secret names and installation/upgrade evidence requirements.

@@ -77,3 +77,9 @@ Use the final green audit run in STATUS.md for the preferred artifact. Download 
 ## Release procedure
 
 Follow DEPLOYMENT.md in order. Do not merge an unverified commit, erase pending data, bypass fatal lint/tests, disable integrity triggers, run migrations on an unapproved database or treat an unsigned placeholder-endpoint APK as deployable. Release owner must attach evidence and approve every unchecked gate before changing the NO-GO decision.
+
+## Controlled staging preparation update
+
+New implementation is documented in [STAGING-ACCEPTANCE.md](STAGING-ACCEPTANCE.md) and the staging section of DEPLOYMENT.md. V1–V4 are preserved. Prepared: separate fail-closed signed staging variant/workflow, TLS/permission-enforcing backend profile, private-gateway MFA/rate-limit template, allowlisted JSON request telemetry, disabled-by-default audited operator recovery, synthetic schema-upgrade and real-HTTP onboarding tests, and dependency/image scan workflow.
+
+These are not equivalent to completed release gates. Still blocked: approved staging hostname/database/CA/network; supplied protected signing secrets/certificate fingerprint; actual signed APK/signature/checksum; device installs/upgrades and hardware; configured/verified MFA provider; live least-privilege PostgreSQL/HTTPS/ingress validation; installed-PWA and cross-client acceptance; independent security/Android dependency scans; backup restoration; monitoring and accountant/performance/a11y sign-off. Operator recovery does not replace a full secure break-glass/self-service recovery program. No production deployment is authorized.
