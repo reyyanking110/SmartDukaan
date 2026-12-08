@@ -1092,6 +1092,42 @@ class PlatformIntegrationTest {
   }
 
   @Test
+  void bootstrapCreatesUsableAdminRequiresChangeAndNeverReplacesExistingAdmin() throws Exception {
+    db.execute("truncate audit_logs,sessions,login_attempts,subscriptions,users,branches,businesses cascade");
+    var config = new SecurityConfig();
+    config.bootstrap(db, encoder, transactions, "setup@example.test", PASSWORD).run(null);
+    String stored = db.queryForObject("select password_hash from users where email='setup@example.test'", String.class);
+    assertThat(encoder.matches(PASSWORD, stored)).isTrue();
+    assertThat(stored).isNotEqualTo(PASSWORD);
+    Session initial = login("setup@example.test", PASSWORD);
+    mvc.perform(get("/api/v1/admin/overview").cookie(initial.cookie())).andExpect(status().isForbidden());
+    String replacement = "replacement-test-only-passphrase-2026";
+    mvc.perform(post("/api/v1/auth/password").cookie(initial.cookie())
+      .header("X-CSRF-Token", initial.csrf()).contentType("application/json")
+      .content(json.writeValueAsString(Map.of("currentPassword", PASSWORD, "newPassword", replacement))))
+      .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/auth/me").cookie(initial.cookie())).andExpect(status().isUnauthorized());
+    Session changed = login("setup@example.test", replacement);
+    mvc.perform(get("/api/v1/admin/overview").cookie(changed.cookie())).andExpect(status().isOk());
+    config.bootstrap(db, encoder, transactions, "another@example.test", PASSWORD).run(null);
+    assertThat(db.queryForObject("select count(*) from users where role='SUPER_ADMIN'", Integer.class)).isEqualTo(1);
+    assertThat(encoder.matches(replacement, db.queryForObject("select password_hash from users where email='setup@example.test'", String.class))).isTrue();
+  }
+
+  @Test
+  void bootstrapIsDisabledWithoutEmailAndRejectsUnusableCredentials() throws Exception {
+    db.execute("truncate audit_logs,sessions,login_attempts,subscriptions,users,branches,businesses cascade");
+    var config = new SecurityConfig();
+    config.bootstrap(db, encoder, transactions, "", "").run(null);
+    for (String[] input : List.of(new String[]{"bad-email", PASSWORD},
+        new String[]{"setup@example.test", "short"}, new String[]{"setup@example.test", "x".repeat(201)})) {
+      assertThatThrownBy(() -> config.bootstrap(db, encoder, transactions, input[0], input[1]).run(null))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageNotContaining(input[1]);
+    }
+    assertThat(db.queryForObject("select count(*) from users", Integer.class)).isZero();
+  }
+
+  @Test
   void concurrentBootstrapCreatesOnlyOneAdministrator() throws Exception {
     db.execute(
       "truncate audit_logs,sessions,login_attempts,subscriptions,users,branches,businesses cascade"

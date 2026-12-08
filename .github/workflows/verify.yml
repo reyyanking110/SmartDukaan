@@ -21,6 +21,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - name: Test private administrator setup tool
+        run: python3 -m unittest discover -s infrastructure -p 'bootstrap_admin_test.py'
       - run: npm run build
   browser-pwa:
     runs-on: ubuntu-latest
