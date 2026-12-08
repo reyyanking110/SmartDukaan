@@ -130,3 +130,7 @@ Android staging preparation remains fail-closed: `assembleStaging` requires exte
 - [ ] Approved staging environment/API/signing secrets/fingerprint/version code, then successful protected build and device acceptance. **No staging APK yet.**
 
 [POST-MERGE-RELEASE.md](POST-MERGE-RELEASE.md) contains exact reference APK artifact location (`16097148709`), expected staging outputs and remaining operational gates. No staging/production deployment or destructive database operation authorized/performed.
+
+## Consolidated staging approval packet
+
+Use [STAGING-READINESS.md](STAGING-READINESS.md) for the current complete prerequisites, exact runtime/Flyway/web/Android settings, approval boundaries and synthetic acceptance matrix. Verified source baseline is main `e73951d38d239ae5bb81e37eb9f239e7ad79628a`, with main functional/security workflows `48143688237` / `48143688389` green. Inspected `a75f150`: documentation-only PR-state correction. No staging target/private secret/signing input or live acceptance is inferred from these checks. All execution gates in the staging checklist remain pending user/operator approval; production is out of scope.
