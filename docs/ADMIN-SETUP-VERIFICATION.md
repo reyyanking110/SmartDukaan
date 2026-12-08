@@ -1,6 +1,6 @@
 # ADMIN-SETUP.md implementation verification
 
-Scope: documentation-only review against application/tool code at `e7ec9f9b0b27f8e4d9cc808472a88a6e531ac89a`. PR #5 remains unmerged. No credential generation, identified/unidentified backend request, SQL execution, signing, deployment or live database change was performed. Code references below refer to this implementation snapshot; documentation lines can move with these corrections.
+Scope: documentation-only review against application/tool code at `e7ec9f9b0b27f8e4d9cc808472a88a6e531ac89a`. No merge was performed by this review. At the final remote-state check, GitHub reported PR #5 already MERGED at `e73951d38d239ae5bb81e37eb9f239e7ad79628a` (head `e7ec9f9`); this documentation follow-up is separate and is not merged by this session. No credential generation, identified/unidentified backend request, SQL execution, signing, deployment or live database change was performed. Code references below refer to this implementation snapshot; documentation lines can move with these corrections.
 
 ## Findings corrected in ADMIN-SETUP.md
 
