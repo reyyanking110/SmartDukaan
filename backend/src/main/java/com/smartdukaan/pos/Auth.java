@@ -59,8 +59,11 @@ class SecurityConfig {
   @Bean
   SecurityFilterChain security(
     HttpSecurity http,
-    SessionFilter filter
+    SessionFilter filter,
+    org.springframework.beans.factory.ObjectProvider<OidcAdminFilter> oidc
   ) throws Exception {
+    http.addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class);
+    oidc.ifAvailable(f -> http.addFilterAfter(f, SessionFilter.class));
     return http
       .csrf(c -> c.disable())
       .cors(c -> c.disable())
@@ -101,7 +104,6 @@ class SecurityConfig {
             );
           })
       )
-      .addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class)
       .build();
   }
 

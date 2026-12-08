@@ -1,0 +1,18 @@
+{
+  "environment": "<SET_TO_staging>",
+  "required_reviewers": ["<APPROVED_REVIEWER_OR_TEAM>"],
+  "allowed_ref": "<APPROVED_BRANCH_OR_TAG>",
+  "prevent_self_review": "<REVIEW_AND_ENABLE_WHERE_SUPPORTED>",
+  "variables": {
+    "STAGING_API_BASE_URL": "https://<APPROVED_STAGING_HOST>/api/v1/",
+    "STAGING_SIGNING_CERT_SHA256": "<APPROVED_EXISTING_CERTIFICATE_64_HEX_SHA256>"
+  },
+  "secrets_imported_privately": {
+    "STAGING_KEYSTORE_BASE64": "<EXISTING_APPROVED_KEYSTORE_FROM_CUSTODIAN>",
+    "STAGING_KEYSTORE_PASSWORD": "<SECRET_STORE_REFERENCE>",
+    "STAGING_KEY_ALIAS": "<SECRET_STORE_REFERENCE>",
+    "STAGING_KEY_PASSWORD": "<SECRET_STORE_REFERENCE>"
+  },
+  "manual_workflow": "<SET_TO_.github/workflows/staging-apk.yml>",
+  "inputs": {"version_code": "<APPROVED_INCREASING_POSITIVE_1_TO_9_DIGITS>"}
+}

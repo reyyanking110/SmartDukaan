@@ -1,0 +1,42 @@
+name: Staging adversarial checks (no database)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile-and-unit-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, reviewed ref
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Compile actual main and test source without executing application or tests
+        working-directory: backend
+        run: mvn -B -ntp -DskipTests test-compile
+      - name: Explicit no-database JUnit allowlist (never mvn verify or unrestricted test)
+        working-directory: backend
+        # PlatformIntegrationTest starts embedded PostgreSQL and Flyway; forbidden
+        # in this workflow. No application Spring context or signing keys started.
+        run: >-
+          mvn -B -ntp
+          -Dtest=AmountsTest,CredentialRecoveryGateTest,IdempotencyHashTest,PasswordCompatibilityTest,RequestTelemetryTest,SpringMvcSecurityRegressionTest,StagingGuardTest,OidcAdminPolicyTest
+          -Dsurefire.failIfNoSpecifiedTests=true test
+      - name: Python and shell checks, no infrastructure
+        run: |
+          python -m pip install PyYAML==6.0.3
+          python infrastructure/staging/phase1/validate.py
+          python -m unittest discover -s infrastructure/staging/phase1 -p 'test_*.py' -v
+          # Other bootstrap tests successfully generate credentials; do not run those here.
+          python -m unittest -v \
+            infrastructure.bootstrap_admin_test.BootstrapBundleTest.test_rejects_injection_and_public_directory \
+            infrastructure.bootstrap_admin_test.BootstrapBundleTest.test_cli_requires_terminal_and_never_echoes_input \
+            infrastructure.bootstrap_admin_test.BootstrapBundleTest.test_failed_random_generation_leaves_no_partial_file
+          for file in infrastructure/staging/phase1/*.sh; do sh -n "$file"; bash -n "$file"; done

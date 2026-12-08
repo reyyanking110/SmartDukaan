@@ -1,0 +1,213 @@
+# CONFIGURATION DRAFT ONLY. Never run with unresolved values. All paths absolute,
+# private, outside Git. Images must be approved repository@sha256:digest values.
+name: ${STAGING_PROJECT:?Approve an isolated staging Compose project name}
+x-security: &security
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  pids_limit: 256
+  ulimits:
+    core: {soft: 0, hard: 0}
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+services:
+  postgres:
+    <<: *security
+    image: ${POSTGRES_IMAGE:?Pinned PostgreSQL17 image digest required}
+    user: ${POSTGRES_UID_GID:?Approved numeric database uid:gid}
+    # Bypass the official entrypoint: empty storage MUST fail, never auto-initdb.
+    entrypoint: [postgres]
+    command: ["-D", /var/lib/postgresql/data, "-c", config_file=/etc/postgresql/postgresql.conf]
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      PGDATABASE: ${STAGING_DATABASE:?Approved staging database name}
+      PGUSER: ${DB_HEALTH_ROLE:?Existing DB role for readiness connection}
+    volumes:
+      - type: bind
+        source: ${PGDATA_DIRECTORY:?Preinitialized private durable PGDATA required}
+        target: /var/lib/postgresql/data
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PRIVATE_CONFIG_DIRECTORY:?Private config directory}/postgresql.conf
+        target: /etc/postgresql/postgresql.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PRIVATE_CONFIG_DIRECTORY:?Private config directory}/pg_hba.conf
+        target: /etc/postgresql/pg_hba.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${DB_TLS_DIRECTORY:?Preexisting private DB TLS directory}
+        target: /run/db-tls
+        read_only: true
+        bind: {create_host_path: false}
+    tmpfs: [/tmp, /var/run/postgresql]
+    networks:
+      database:
+        aliases: ["${DB_TLS_HOST:?Private DNS name matching DB certificate SAN}"]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -q -h 127.0.0.1 -U "$$PGUSER" -d "$$PGDATABASE"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:?Measured DB memory limit}
+    stop_grace_period: 60s
+  api:
+    <<: *security
+    image: ${BACKEND_IMAGE:?Verified backend image digest required}
+    user: ${BACKEND_UID_GID:?Approved numeric nonroot application uid:gid}
+    env_file:
+      - path: ${BACKEND_ENV_FILE:?Private backend env file required}
+        required: true
+        format: raw
+    environment:
+      SPRING_PROFILES_ACTIVE: staging
+      PORT: "8080"
+      JAVA_TOOL_OPTIONS: ${JVM_MEMORY_OPTIONS:?Approved JVM memory/headroom options}
+    volumes:
+      - type: bind
+        source: ${DB_CA_FILE:?Approved CA trust bundle}
+        target: /run/db-tls/ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ADMIN_OIDC_DIRECTORY:?Reviewed issuer public key and immutable subject map}
+        target: /run/admin-oidc
+        read_only: true
+        bind: {create_host_path: false}
+    tmpfs: [/tmp]
+    networks: [frontend, database]
+    depends_on:
+      postgres: {condition: service_healthy}
+    # Existing JRE Alpine runtime must contain BusyBox wget and grep; verify chosen digest.
+    healthcheck:
+      test: [CMD-SHELL, 'body=$$(wget -q -T 5 -O - http://127.0.0.1:8080/api/v1/health) && printf "%s" "$$body" | grep -q ''"status":"UP"''']
+      interval: 15s
+      timeout: 8s
+      retries: 12
+      start_period: 90s
+    mem_limit: ${BACKEND_MEMORY_LIMIT:?Measured JVM container limit}
+    stop_grace_period: 40s
+  oidc:
+    <<: *security
+    image: ${OIDC_IMAGE:?Approved oauth2-proxy image digest required}
+    user: ${OIDC_UID_GID:?Approved numeric uid:gid able to read private config}
+    command: ["--config=/run/oidc/oauth2-proxy.cfg"]
+    volumes:
+      - type: bind
+        source: ${PRIVATE_CONFIG_DIRECTORY:?Private config directory}/oauth2-proxy.cfg
+        target: /run/oidc/oauth2-proxy.cfg
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${ADMIN_ALLOWLIST_FILE:?Private explicit admin allowlist}
+        target: /run/oidc/admin-emails
+        read_only: true
+        bind: {create_host_path: false}
+    tmpfs: [/tmp]
+    # Only this service needs IdP egress; no public port is mapped.
+    networks: [edge]
+    mem_limit: ${OIDC_MEMORY_LIMIT:?Approved OIDC memory limit}
+  probes:
+    <<: *security
+    image: ${CURL_IMAGE:?Approved curl image digest including sh and sleep}
+    user: ${PROBE_UID_GID:?Approved numeric nonroot uid:gid}
+    entrypoint: [/bin/sh, -c, 'while :; do sleep 3600; done']
+    networks: [frontend, edge]
+    healthcheck:
+      test: [CMD-SHELL, 'curl --fail --silent --max-time 5 http://oidc:4180/ping >/dev/null && curl --fail --silent --max-time 5 http://api:8080/api/v1/health >/dev/null']
+      interval: 15s
+      timeout: 12s
+      retries: 12
+      start_period: 90s
+    depends_on:
+      api: {condition: service_healthy}
+      oidc: {condition: service_started}
+    mem_limit: ${PROBE_MEMORY_LIMIT:?Approved probe memory limit}
+  gateway:
+    <<: *security
+    image: ${NGINX_IMAGE:?Approved unprivileged nginx image with auth_request module}
+    user: ${NGINX_UID_GID:?Approved numeric nonroot uid:gid able to read TLS key}
+    # Explicit command avoids stock environment rendering/entrypoint writes.
+    entrypoint: [nginx, -g, 'daemon off;']
+    ports: ["${PUBLIC_BIND_IP:?Approved gateway bind IP}:443:8443"]
+    volumes:
+      - type: bind
+        source: ${PRIVATE_CONFIG_DIRECTORY:?Private config directory}/nginx.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PRIVATE_CONFIG_DIRECTORY:?Private config directory}/api-proxy.conf
+        target: /etc/nginx/api-proxy.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${WEB_DIST_DIRECTORY:?Approved built React dist}
+        target: /srv/dukaan-web
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${PUBLIC_TLS_DIRECTORY:?Externally supplied public TLS directory}
+        target: /run/public-tls
+        read_only: true
+        bind: {create_host_path: false}
+    tmpfs: [/tmp]
+    networks: [frontend, edge]
+    depends_on:
+      probes: {condition: service_healthy}
+    healthcheck:
+      # Syntax/file availability check ONLY; external HTTPS acceptance is mandatory.
+      test: [CMD, nginx, -t, -q]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: ${GATEWAY_MEMORY_LIMIT:?Approved gateway memory limit}
+  backup:
+    <<: *security
+    profiles: [operations]
+    restart: "no"
+    image: ${BACKUP_IMAGE:?Reviewed PG17 client plus age image digest}
+    user: ${BACKUP_UID_GID:?Approved backup uid:gid}
+    entrypoint: [/bin/sh, /opt/operations/backup.sh]
+    env_file:
+      - path: ${BACKUP_ENV_FILE:?Private TLS/backup-role environment file}
+        required: true
+        format: raw
+    volumes:
+      - type: bind
+        source: ${OPERATIONS_SCRIPT_DIRECTORY:?Absolute path to reviewed scripts}
+        target: /opt/operations
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${BACKUP_DIRECTORY:?Precreated private encrypted-output directory}
+        target: /backups
+        read_only: false
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${DB_CA_FILE:?Approved CA trust bundle}
+        target: /run/db-tls/ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${BACKUP_PGPASS_FILE:?Owner-only backup-role pgpass file}
+        target: /run/pgpass
+        read_only: true
+        bind: {create_host_path: false}
+    tmpfs: [/tmp:size=128m,mode=1777]
+    networks: [database]
+    mem_limit: ${BACKUP_MEMORY_LIMIT:?Approved backup memory limit including tmpfs}
+
+networks:
+  frontend: {internal: true}
+  edge: {}
+  database:
+    internal: true
+    ipam:
+      config: [{subnet: "${DATABASE_NETWORK_CIDR:?Reviewed nonoverlapping private CIDR matching pg_hba}"}]

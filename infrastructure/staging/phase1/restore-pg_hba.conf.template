@@ -1,0 +1,5 @@
+# Dedicated restore cluster only. No application/source roles permitted.
+local all all peer
+hostssl <ISOLATED_RESTORE_DATABASE> <DISTINCT_RESTORE_ROLE> <RESTORE_NETWORK_CIDR> scram-sha-256
+host all all 0.0.0.0/0 reject
+host all all ::/0 reject

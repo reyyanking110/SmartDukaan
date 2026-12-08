@@ -1,0 +1,20 @@
+# oauth2-proxy design template; render privately and validate against the selected
+# pinned version before use. This does NOT configure or prove MFA at the IdP.
+provider = "oidc"
+oidc_issuer_url = "<APPROVED_HTTPS_OIDC_ISSUER>"
+client_id = "<APPROVED_CLIENT_ID>"
+client_secret = "<SECRET_STORE_CLIENT_SECRET>"
+cookie_secret = "<EXTERNALLY_SUPPLIED_COOKIE_ENCRYPTION_SECRET>"
+redirect_url = "https://<STAGING_HOST>/oauth2/callback"
+http_address = "<PRIVATE_LISTEN_ADDRESS_AND_PORT>"
+authenticated_emails_file = "<MOUNTED_EXPLICIT_ADMIN_EMAIL_ALLOWLIST_FILE>"
+cookie_secure = true
+cookie_httponly = true
+cookie_samesite = "lax"
+reverse_proxy = true
+set_xauthrequest = true
+upstreams = ["static://202"]
+# Do not add a domain-wide email_domains allow rule; it can broaden the explicit
+# administrator allowlist. Verify selected-version allowlist/group semantics. Enforce MFA, approved users/groups and session lifetime at
+# the IdP and test absent/failed MFA denial before accepting admin traffic.
+# This IdP cookie is separate from Spring's SameSite=Strict sd_session cookie.

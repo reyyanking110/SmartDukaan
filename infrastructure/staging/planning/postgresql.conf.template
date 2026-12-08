@@ -1,0 +1,10 @@
+# TLS fragment only, NOT a complete database configuration or initialization script.
+# DBA must validate with selected PostgreSQL 17 image and mount ownership/permissions.
+listen_addresses = '<PRIVATE_LISTEN_INTERFACES>'
+ssl = on
+ssl_cert_file = '<READ_ONLY_SERVER_CERTIFICATE_PATH>'
+ssl_key_file = '<OWNER_ONLY_SERVER_PRIVATE_KEY_PATH>'
+password_encryption = 'scram-sha-256'
+# pg_hba.conf must separately allow only approved hostssl database/role/CIDR
+# combinations with SCRAM and reject non-TLS/unapproved peers. Do not publish 5432.
+# This file neither creates a database/roles/passwords nor grants schema access.

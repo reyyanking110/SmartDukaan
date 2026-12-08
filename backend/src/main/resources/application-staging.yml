@@ -31,6 +31,14 @@ logging:
     org.springframework.web: WARN
     org.postgresql: WARN
 app:
+  admin-oidc:
+    issuer: ${ADMIN_OIDC_ISSUER}
+    audience: ${ADMIN_OIDC_AUDIENCE}
+    kid: ${ADMIN_OIDC_KID}
+    acr: ${ADMIN_OIDC_ACR}
+    amr: ${ADMIN_OIDC_AMR}
+    public-key: /run/admin-oidc/public-key.pem
+    subject-map: /run/admin-oidc/subjects.json
   secure-cookie: true
 springdoc:
   api-docs:

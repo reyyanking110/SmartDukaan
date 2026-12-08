@@ -1,0 +1,31 @@
+{
+  "review_date": "2026-12-06",
+  "result": "BLOCKED",
+  "scope": "Digest strings rechecked against pinned GitHub metadata only; no registry manifest bytes/signatures/attestations available through permitted hosts.",
+  "checks": [
+    {
+      "image": "POSTGRES_IMAGE",
+      "metadata_match": true,
+      "registry_verified": false,
+      "provenance_verified": false,
+      "source": "https://github.com/docker-library/repo-info/blob/2fcab4777c42180b53d8f64379f0f2e1dcb00b0a/repos/postgres/remote/17-bookworm.md",
+      "github_blob_sha": "406eeb8cded1c3b0758fa5a821a773654e2f27d7"
+    },
+    {
+      "image": "NGINX_IMAGE",
+      "metadata_match": true,
+      "registry_verified": false,
+      "provenance_verified": false,
+      "source": "https://github.com/docker-library/repo-info/blob/2fcab4777c42180b53d8f64379f0f2e1dcb00b0a/repos/nginx/remote/stable-alpine.md",
+      "github_blob_sha": "afec5211cfcfcdc73de98675e6dc6c2b0e611581"
+    },
+    {
+      "image": "CURL_IMAGE",
+      "metadata_match": true,
+      "registry_verified": false,
+      "provenance_verified": false,
+      "source": "https://github.com/docker-library/repo-info/blob/2fcab4777c42180b53d8f64379f0f2e1dcb00b0a/repos/nginx/remote/stable-alpine.md",
+      "github_blob_sha": "afec5211cfcfcdc73de98675e6dc6c2b0e611581"
+    }
+  ]
+}
