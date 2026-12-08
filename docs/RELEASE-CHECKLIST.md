@@ -120,3 +120,13 @@ This review changes documentation only. It neither authorizes deployment nor cla
 The operator authorized merge only after green current-head checks and final diff review. No deployment or destructive database operation is authorized. Verification now also supports explicit manual reruns; security scans run on main pushes as well as pull requests. A startup-only failure on the documentation head was not accepted as a green check; fresh current-head runs are required before merging.
 
 Android staging preparation remains fail-closed: `assembleStaging` requires external signing configuration and an approved HTTPS API. Do not generate keys, substitute a debug signer or publish the reference release as staging. Intended signed artifact is `smart-dukaan-signed-staging`, containing `app-staging.apk`, `signature.txt` and `app-staging.apk.sha256`. Until approved variables/secrets exist and the protected manual workflow succeeds, there is **no staging APK artifact**. Existing unsigned reference APKs are not a staging release.
+
+### Merge complete; staging release still input-blocked
+
+- [x] PR #3 merged with normal merge after current-head green functional/security verification and final diff review.
+- [x] Main merge `80a8b19a195b1f933e300719878e82a2dea1e3b7` verified; clean tree after merge; main tree equals checked PR head.
+- [x] Main functional run `47905876253` and security run `47905876229` SUCCESS, all jobs.
+- [x] Registered staging build workflow/procedure and fail-closed missing-signing behavior verified; no signing bypass.
+- [ ] Approved staging environment/API/signing secrets/fingerprint/version code, then successful protected build and device acceptance. **No staging APK yet.**
+
+[POST-MERGE-RELEASE.md](POST-MERGE-RELEASE.md) contains exact reference APK artifact location (`16097148709`), expected staging outputs and remaining operational gates. No staging/production deployment or destructive database operation authorized/performed.
