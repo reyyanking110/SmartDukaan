@@ -43,9 +43,11 @@ Through the backend host's secret manager, set the two `BOOTSTRAP_ADMIN_*` value
 
 On startup the backend creates the account only when zero Super Admins exist. Invalid inputs fail generically without echoing credentials; email must be valid/<=254 chars, password 16–200 chars. No credential is returned in an API response or startup log. Verify the read-only counts and login privately. Remove both bootstrap secrets after successful creation, and securely remove the local temporary file according to the host's storage policy (simple deletion is not guaranteed erasure on SSDs). Keep the permanent password only in your approved password manager. Never leave first-use secrets enabled for a future empty database.
 
-## 4. First login
+## 4. First login — WEB CONSOLE, not Android
 
-Use the selected email and the privately generated temporary password. The app must force password replacement before administrator operations. Choose a different strong permanent password (16–200 characters), stored privately. The change revokes the initial session; log in again. The backend requires its `sd_session` cookie and issued `X-CSRF-Token` for mutations. There is no public self-registration. Once logged in as Super Admin, create shop/owner accounts through the existing admin UI; newly created temporary accounts also require replacement.
+**Android explicitly rejects `SUPER_ADMIN` in `Repository.remember()` with “Use the web console for platform administration.”** This is an existing deliberate role boundary, not a missing default password. Use the approved web console connected to the same backend for platform administration. This session does not deploy that console or provide a web hostname.
+
+Use the selected email and the privately generated temporary password. The web console must force password replacement before administrator operations. Choose a different strong permanent password (16–200 characters), stored privately. The change revokes the initial session; log in again. The backend requires its `sd_session` cookie and issued `X-CSRF-Token` for mutations. There is no public self-registration. Once logged in as Super Admin, create shop/owner accounts through the existing web admin UI; newly created temporary accounts also require replacement. Deliver the generated owner temporary credentials privately, then use that OWNER account (or an authorized shop employee account) in Android. Android supports its own forced-change screen for these shop accounts. Do not attempt to bypass the Android Super Admin restriction or grant a staff account platform privileges.
 
 ## 5. Connect Android to the real backend
 
