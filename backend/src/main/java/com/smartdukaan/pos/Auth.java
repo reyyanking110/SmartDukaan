@@ -105,6 +105,13 @@ class SecurityConfig {
       .build();
   }
 
+  record BootstrapCredentials(
+    @NotBlank @Email @Size(max = 254) String email,
+    @NotBlank @Size(min = 16, max = 200) String password
+  ) {
+    @Override public String toString() { return "BootstrapCredentials[REDACTED]"; }
+  }
+
   @Bean
   ApplicationRunner bootstrap(
     JdbcTemplate db,
@@ -125,9 +132,16 @@ class SecurityConfig {
             Integer.class
           ) == 0
         ) {
-          if (password.length() < 16) throw new IllegalArgumentException(
-            "Bootstrap password must be at least 16 characters"
-          );
+          // Match login input bounds and reject malformed bootstrap configuration
+          // before inserting an account that its owner could never log into.
+          var validator = jakarta.validation.Validation.buildDefaultValidatorFactory();
+          try {
+            if (!validator.getValidator().validate(new BootstrapCredentials(email.trim(), password)).isEmpty()) {
+              throw new IllegalArgumentException("Bootstrap email/password configuration is invalid");
+            }
+          } finally {
+            validator.close();
+          }
           db.update(
             "insert into users(id,email,name,password_hash,role,must_change_password) values(?,?,?,?,'SUPER_ADMIN',true)",
             UUID.randomUUID(),
