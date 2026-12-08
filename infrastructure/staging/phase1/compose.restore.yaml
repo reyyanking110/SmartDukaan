@@ -1,0 +1,120 @@
+# Separate operations project: no backend/gateway/database startup and no active
+# staging network by default. DBA supplies a pre-existing isolated empty target.
+name: ${RESTORE_PROJECT:?Separately approved isolated restore project}
+services:
+  restore:
+    image: ${BACKUP_IMAGE:?Approved PG17 client plus age image digest}
+    user: ${BACKUP_UID_GID:?Approved restore-job uid:gid}
+    restart: "no"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    pids_limit: 256
+    ulimits:
+      core: {soft: 0, hard: 0}
+    security_opt: [no-new-privileges:true]
+    entrypoint: [/bin/sh, /opt/operations/restore.sh]
+    env_file:
+      - path: ${RESTORE_ENV_FILE:?Private isolated restore environment}
+        required: true
+        format: raw
+    volumes:
+      - type: bind
+        source: ${OPERATIONS_SCRIPT_DIRECTORY:?Absolute reviewed scripts directory}
+        target: /opt/operations
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RESTORE_INPUT_DIRECTORY:?Private authenticated backup input directory}
+        target: /backups
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RESTORE_CA_FILE:?Isolated target CA bundle}
+        target: /run/db-tls/ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RESTORE_PGPASS_FILE:?Owner-only isolated restore-role pgpass}
+        target: /run/pgpass
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${AGE_IDENTITY_FILE:?Externally supplied decrypt identity}
+        target: /run/age-identity
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RESTORE_SYSTEM_ID_FILE:?Independent target cluster identity attestation}
+        target: /run/restore-system-id
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${SOURCE_SYSTEM_ID_FILE:?Independent source cluster identity attestation}
+        target: /run/source-system-id
+        read_only: true
+        bind: {create_host_path: false}
+    tmpfs: [/tmp:size=128m,mode=1777]
+    networks: [restore]
+    mem_limit: ${BACKUP_MEMORY_LIMIT:?Approved restore memory including tmpfs}
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  restore-target:
+    image: ${POSTGRES_IMAGE:?Approved PostgreSQL17 digest}
+    user: ${POSTGRES_UID_GID:?Approved nonroot database uid:gid}
+    entrypoint: [/bin/sh, /opt/operations/restore-target-entrypoint.sh]
+    restart: "no"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    pids_limit: 256
+    ulimits:
+      core: {soft: 0, hard: 0}
+    security_opt: [no-new-privileges:true]
+    networks: [restore]
+    tmpfs: [/tmp, /var/run/postgresql]
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:?Approved database memory limit}
+    volumes:
+      - type: bind
+        source: ${OPERATIONS_SCRIPT_DIRECTORY:?Absolute reviewed scripts directory}
+        target: /opt/operations
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RESTORE_SYSTEM_ID_FILE:?Independent target cluster identity attestation}
+        target: /run/restore-system-id
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${SOURCE_SYSTEM_ID_FILE:?Independent source cluster identity attestation}
+        target: /run/source-system-id
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RESTORE_PGDATA_DIRECTORY:?Separate independently prepared restore PGDATA}
+        target: /var/lib/postgresql/data
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RESTORE_CONFIG_DIRECTORY:?Private restore-only configuration}/postgresql.conf
+        target: /etc/postgresql/postgresql.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RESTORE_CONFIG_DIRECTORY:?Private restore-only configuration}/pg_hba.conf
+        target: /etc/postgresql/pg_hba.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RESTORE_TLS_DIRECTORY:?Private restore-only TLS directory}
+        target: /run/db-tls
+        read_only: true
+        bind: {create_host_path: false}
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+networks:
+  restore:
+    internal: true
+    ipam:
+      config: [{subnet: "${RESTORE_NETWORK_CIDR:?Nonoverlapping restore-only private subnet}"}]

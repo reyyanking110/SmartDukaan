@@ -1,0 +1,36 @@
+# Requires approved version-specific OIDC/allowlist testing. No approved tenant
+# currently supplied; configuration alone never proves actual MFA.
+provider = "oidc"
+oidc_issuer_url = "<APPROVED_HTTPS_OIDC_ISSUER>"
+client_id = "<APPROVED_OIDC_CLIENT_ID>"
+client_secret = "<EXTERNALLY_SUPPLIED_CLIENT_SECRET>"
+cookie_secret = "<EXTERNALLY_SUPPLIED_COOKIE_ENCRYPTION_SECRET>"
+redirect_url = "https://<STAGING_HOST>/oauth2/callback"
+http_address = "0.0.0.0:4180"
+authenticated_emails_file = "/run/oidc/admin-emails"
+# No email_domains wildcard/domain-wide fallback; explicit admin allowlist only.
+cookie_name = "__Host-dukaan_mfa"
+cookie_path = "/"
+cookie_secure = true
+cookie_httponly = true
+cookie_samesite = "lax"
+reverse_proxy = true
+set_xauthrequest = true
+upstreams = ["static://202"]
+scope = "openid email profile"
+request_logging = false
+standard_logging = false
+# Authentication log format must be reviewed with selected version/provider;
+# disable request logging and restrict remaining error/auth logs at host.
+auth_logging = false
+# IdP MUST enforce approved admin identity/group, MFA and session expiry.
+# Do not enable skip-issuer-verification, insecure-email or TLS skip options.
+ssl_insecure_skip_verify = false
+insecure_oidc_skip_issuer_verification = false
+insecure_oidc_allow_unverified_email = false
+cookie_expire = "1h"
+cookie_refresh = "0"
+# IdP must enforce authentication freshness; cookie lifetime alone does not do so.
+# ID token from the authenticated proxy session, not incoming identity headers.
+set_authorization_header = true
+prompt = "login"

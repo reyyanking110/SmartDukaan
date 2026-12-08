@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "deployment_approved": false,
+  "images": {
+    "POSTGRES_IMAGE": {
+      "candidate": "docker.io/library/postgres@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7",
+      "source": "https://github.com/docker-library/repo-info/blob/2fcab4777c42180b53d8f64379f0f2e1dcb00b0a/repos/postgres/remote/17-bookworm.md",
+      "status": "blocked-registry-manifest-and-provenance-unverified",
+      "notes": "PostgreSQL17 cluster/client compatibility required; nginx runs explicit nonroot with configured tmp paths.",
+      "registry_verified": false,
+      "provenance_verified": false
+    },
+    "NGINX_IMAGE": {
+      "candidate": "docker.io/library/nginx@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3",
+      "source": "https://github.com/docker-library/repo-info/blob/2fcab4777c42180b53d8f64379f0f2e1dcb00b0a/repos/nginx/remote/stable-alpine.md",
+      "status": "blocked-registry-manifest-and-provenance-unverified",
+      "notes": "PostgreSQL17 cluster/client compatibility required; nginx runs explicit nonroot with configured tmp paths.",
+      "registry_verified": false,
+      "provenance_verified": false
+    },
+    "CURL_IMAGE": {
+      "candidate": "docker.io/library/nginx@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3",
+      "source": "https://github.com/docker-library/repo-info/blob/2fcab4777c42180b53d8f64379f0f2e1dcb00b0a/repos/nginx/remote/stable-alpine.md",
+      "status": "blocked-registry-manifest-and-provenance-unverified",
+      "notes": "CURL_IMAGE reuses nginx Alpine: published build metadata includes curl; entrypoint overridden by Compose.",
+      "registry_verified": false,
+      "provenance_verified": false
+    },
+    "BACKEND_IMAGE": {
+      "candidate": null,
+      "status": "blocked-no-verified-artifact-digest",
+      "notes": "Build exact reviewed source with Boot4/Java21 and new OIDC filter; no published artifact exists.",
+      "registry_verified": false,
+      "provenance_verified": false
+    },
+    "BACKUP_IMAGE": {
+      "candidate": null,
+      "status": "blocked-no-verified-artifact-digest",
+      "notes": "Build PG17 client+age+POSIX shell/coreutils; no reviewed artifact exists.",
+      "registry_verified": false,
+      "provenance_verified": false
+    },
+    "OIDC_IMAGE": {
+      "candidate": null,
+      "status": "blocked-no-verified-artifact-digest",
+      "notes": "Selected source oauth2-proxy v7.15.6 commit ea755ac07aa200acc22e02f95d25b91de6c9fe20; registry digest unavailable through allowed hosts.",
+      "registry_verified": false,
+      "provenance_verified": false
+    }
+  }
+}

@@ -1,0 +1,102 @@
+# Render ONLY angle-bracket placeholders. Preserve every nginx $variable.
+worker_processes auto;
+pid /tmp/nginx.pid;
+error_log /dev/stderr crit;
+events { worker_connections 512; }
+http {
+  include /etc/nginx/mime.types;
+  default_type application/octet-stream;
+  client_body_temp_path /tmp/client_body;
+  proxy_temp_path /tmp/proxy;
+  fastcgi_temp_path /tmp/fastcgi;
+  uwsgi_temp_path /tmp/uwsgi;
+  scgi_temp_path /tmp/scgi;
+  server_tokens off;
+  log_format safe escape=json '{"event":"edge_request","id":"$request_id","status":$status,"seconds":$request_time}';
+  access_log /dev/stdout safe;
+  limit_req_zone $binary_remote_addr zone=login:10m rate=5r/m;
+  limit_req_zone $binary_remote_addr zone=api:10m rate=20r/s;
+  server {
+    listen 8443 ssl default_server;
+    server_name <STAGING_HOST>;
+    if ($host != <STAGING_HOST>) { return 444; }
+    # Reject matrix/path parameters that servlet routing might normalize differently.
+    if ($uri ~ ";") { return 400; }
+    ssl_certificate /run/public-tls/fullchain.pem;
+    ssl_certificate_key /run/public-tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 256k;
+    limit_req_status 429;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    location = /_mfa_check {
+      internal;
+      proxy_pass http://oidc:4180/oauth2/auth;
+      proxy_buffer_size 16k;
+      proxy_buffers 8 16k;
+      proxy_pass_request_body off;
+      proxy_set_header Content-Length "";
+      proxy_set_header Cookie $http_cookie;
+      proxy_set_header Authorization "";
+      proxy_set_header X-SD-OIDC "";
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-Original-URI /api/v1/admin/;
+    }
+    # Explicit sign-in button/link can use /oauth2/start?rd=/ after IdP approval.
+    # APIs return 401/403 on absent MFA; never convert API denial into HTML success.
+    location /oauth2/ {
+      proxy_pass http://oidc:4180;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-Forwarded-For $remote_addr;
+      proxy_set_header X-Auth-Request-Redirect https://$host/;
+      proxy_buffer_size 16k;
+      proxy_buffers 8 16k;
+      add_header Cache-Control no-store always;
+      add_header Strict-Transport-Security "max-age=31536000" always;
+    }
+    # Exact prefix root also protected (do not rely on trailing-slash redirect).
+    location = /api/v1/admin {
+      auth_request /_mfa_check;
+      auth_request_set $verified_id_token $upstream_http_authorization;
+      include /etc/nginx/api-proxy.conf;
+    }
+    location /api/v1/admin/ {
+      auth_request /_mfa_check;
+      auth_request_set $verified_id_token $upstream_http_authorization;
+      limit_req zone=api burst=40 nodelay;
+      include /etc/nginx/api-proxy.conf;
+    }
+    location = /api/v1/auth/login {
+      limit_req zone=login burst=5 nodelay;
+      include /etc/nginx/api-proxy.conf;
+    }
+    location /api/ {
+      limit_req zone=api burst=40 nodelay;
+      include /etc/nginx/api-proxy.conf;
+    }
+    location = /sw.js {
+      root /srv/dukaan-web;
+      add_header Cache-Control "no-cache, max-age=0, must-revalidate" always;
+      add_header Strict-Transport-Security "max-age=31536000" always;
+      add_header X-Content-Type-Options nosniff always;
+    }
+    location /assets/ {
+      root /srv/dukaan-web;
+      try_files $uri =404;
+      add_header Cache-Control "public, max-age=31536000, immutable" always;
+      add_header Strict-Transport-Security "max-age=31536000" always;
+      add_header X-Content-Type-Options nosniff always;
+    }
+    location / {
+      root /srv/dukaan-web;
+      try_files $uri $uri/ /index.html;
+      add_header Cache-Control no-cache always;
+      add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+      add_header Strict-Transport-Security "max-age=31536000" always;
+      add_header X-Content-Type-Options nosniff always;
+    }
+  }
+}

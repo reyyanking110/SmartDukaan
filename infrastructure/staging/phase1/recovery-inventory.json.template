@@ -1,0 +1,20 @@
+{
+  "backups": [{
+    "recovery_point_at": "<UTC_CONSERVATIVE_SNAPSHOT_OR_JOB_START_TIME>",
+    "completed_at": "<UTC_ISO8601_FROM_SUCCESSFUL_JOB>",
+    "offhost_verified_at": "<UTC_ISO8601_FROM_INDEPENDENT_OFFHOST_CHECK>",
+    "immutable_until": "<UTC_ISO8601_AT_LEAST_14_DAYS_AFTER_CREATION>",
+    "sha256": "<VERIFIED_CIPHERTEXT_SHA256>",
+    "bytes": 0,
+    "job_success": false
+  }],
+  "restore_drill": {
+    "completed_at": "<UTC_ISO8601_FROM_SUCCESSFUL_DRILL>",
+    "success": false,
+    "financial_checks_passed": false,
+    "roles_checked": false,
+    "duration_seconds": 0
+  },
+  "free_bytes": 0,
+  "minimum_free_bytes": 0
+}

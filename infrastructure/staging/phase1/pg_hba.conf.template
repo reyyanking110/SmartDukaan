@@ -1,0 +1,13 @@
+# Ordered rules. DBA renders approved exact database/role/CIDR values, no wildcards.
+# Local admin uses approved OS identity; this is not passwordless remote access.
+local   all                  all                         peer
+# pg_isready is a listener probe, not authentication/TLS evidence.
+host    all                  all        127.0.0.1/32     reject
+host    all                  all        ::1/128          reject
+hostssl <STAGING_DATABASE>    <RUNTIME_ROLE>    <DATABASE_NETWORK_CIDR> scram-sha-256
+hostssl <STAGING_DATABASE>    <MIGRATION_ROLE>  <DATABASE_NETWORK_CIDR> scram-sha-256
+hostssl <STAGING_DATABASE>    <BACKUP_ROLE>     <DATABASE_NETWORK_CIDR> scram-sha-256
+# Isolated restore uses a separately approved PGDATA/config/network; don't add a
+# restore target or production allow rule here automatically.
+host    all                  all        0.0.0.0/0        reject
+host    all                  all        ::/0             reject
