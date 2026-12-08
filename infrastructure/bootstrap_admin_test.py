@@ -3,6 +3,9 @@ from pathlib import Path
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
+import subprocess
+import sys
 
 spec = importlib.util.spec_from_file_location("bootstrap_admin", Path(__file__).with_name("bootstrap-admin.py"))
 module = importlib.util.module_from_spec(spec)
@@ -33,6 +36,40 @@ class BootstrapBundleTest(unittest.TestCase):
             os.chmod(directory, 0o755)
             with self.assertRaises(ValueError):
                 module.create_bundle("owner@example.test", path)
+            self.assertFalse(path.exists())
+
+    def test_rejects_shell_characters_symlinks_and_repository_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for email in ["$(id)@example.test", "a`id`@example.test", "a;id@example.test",
+                          "a'@example.test", 'a"@example.test', "a\\b@example.test", ".a@example.test"]:
+                with self.assertRaises(ValueError):
+                    module.create_bundle(email, root/"setup.env")
+            target = root/"untouched"
+            target.write_text("sentinel")
+            link = root/"setup.env"
+            link.symlink_to(target)
+            with self.assertRaises(FileExistsError):
+                module.create_bundle("owner@example.test", link)
+            self.assertEqual(target.read_text(), "sentinel")
+            with self.assertRaises(ValueError):
+                module.create_bundle("owner@example.test", module.REPOSITORY/"private-bootstrap.env")
+
+    def test_cli_requires_terminal_and_never_echoes_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"setup.env"
+            result = subprocess.run([sys.executable, str(Path(module.__file__)), "--output", str(path)],
+                                    input="hidden@example.test\n", text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("hidden@example.test", result.stdout + result.stderr)
+            self.assertFalse(path.exists())
+
+    def test_failed_random_generation_leaves_no_partial_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"setup.env"
+            with patch.object(module.secrets, "token_urlsafe", side_effect=OSError()):
+                with self.assertRaises(OSError):
+                    module.create_bundle("owner@example.test", path)
             self.assertFalse(path.exists())
 
 

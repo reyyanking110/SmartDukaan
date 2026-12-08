@@ -25,7 +25,7 @@ Check the approved HTTPS backend from the phone's network: `GET https://<approve
 
 ## 2. Generate temporary credentials privately — only after confirming zero admins
 
-Run locally on a trusted POSIX administrator machine with an encrypted disk and private terminal. Do not run in GitHub Actions, screen sharing, captured terminals or chat. This repository tool writes a newly generated 288-bit random password directly to an owner-only file, never stdout. It refuses overwrite, public directories, malformed/injected email and repository-local output.
+Run locally on a trusted POSIX administrator machine with an encrypted disk and private terminal. Do not run in GitHub Actions, screen sharing, captured terminals or chat. This repository tool writes a newly generated 288-bit random password directly to an owner-only file, never stdout. It refuses overwrite/symlinks, directories not owned by you or accessible to others, malformed/injected email, repository-local output and noninteractive/echoed input. Email uses a conservative unquoted-env-safe format (letters/digits with separated `.`, `_`, `+`, `-` in the local part and a dotted DNS domain); quoted or unusual RFC mailbox syntax is intentionally refused.
 
 ```sh
 # Choose a NEW private directory outside this checkout; do not reuse shared directories.
@@ -35,7 +35,7 @@ python3 infrastructure/bootstrap-admin.py \
 # Enter the intended administrator email at the hidden prompt.
 ```
 
-The file contains `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`. Open it ONLY in your trusted local password manager/secret-manager import UI; do not print it into logs, attach it to an issue, commit it, or send it here. The tool generates a real temporary secret only when you run it; tests use temporary files which are deleted automatically. Store/transfer to the authorized operator using an approved password manager with restricted recipient access. Do not pass password values on shell command lines.
+The file contains `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`. Treat it as data: **do not `source` or execute the file**. Open it ONLY in your trusted local password manager/secret-manager import UI; do not print it into logs, attach it to an issue, commit it, or send it here. The tool generates a real temporary secret only when you run it; tests use temporary files which are deleted automatically. Store/transfer to the authorized operator using an approved password manager with restricted recipient access. Do not pass password values on shell command lines.
 
 ## 3. Authorized backend initialization (operator action, not performed here)
 
@@ -64,8 +64,20 @@ No new deployment, APK signing, database modification or network connection to a
 
 ## Tests and limits
 
-- Private setup-tool unit tests: secure file mode, unique random passwords, no overwrite, validation/injection and shared-directory rejection.
+- Five private setup-tool unit tests: secure file mode/unique random passwords/no overwrite; validation/shared-directory rejection; shell characters/symlink/repository-path rejection; noninteractive CLI refusal without echoing input; random-generation failure leaves no partial file.
 - Existing backend concurrent-bootstrap test: only one administrator across racing startups.
 - Added integration test: bootstrap→login→forced-change rejection→password replacement→old-session revocation→administrator access; rerunning bootstrap cannot create/replace another admin.
 - Added integration test: no-email disabled behavior; invalid email/short/oversized password rejected without inserting users.
+- Review regression: inactive administrators cannot be replaced/reactivated by bootstrap, and bootstrap credential object string rendering is redacted.
 - These tests use isolated synthetic databases/temporary files, not your real account. See CI results for execution status; source tests alone do not prove a live administrator was initialized.
+
+## Exact private operator checklist
+
+1. Identify the intended backend and APK artifact. Do not enter credentials into the reference placeholder build. Use the approved web console for SUPER_ADMIN; the owner/shop employee account is for Android.
+2. On the approved database connection, run only the count query above. If any administrator row exists, STOP bootstrap and use an authorized recovery process. No automatic recovery/reset is provided by this tool.
+3. If zero administrators exist, run the private-directory/tool commands above on a trusted interactive POSIX terminal. Do not run the tool through a pipe or CI. It outputs only a success/failure notice, not the email/password.
+4. Import the two values separately as backend runtime secrets. Do not replace the application's DB configuration or upload the file. Coordinate startup authorization with the infrastructure operator; this PR does not deploy anything.
+5. On a controlled startup, bootstrap creates the first admin. Confirm the count becomes one, then remove BOTH bootstrap runtime secrets promptly after account creation (before normal operation). Restart/reload configuration only through the approved operator process. Keeping secrets enabled can recreate access if a database is later accidentally empty.
+6. Privately retrieve the temporary password from your password manager, log in to the web console, replace it with a different strong permanent password, and sign in again. Confirm admin overview works. Never post either password or a session cookie to GitHub/chat.
+7. Create the business/owner through web administration; privately deliver that generated owner temporary password. In the approved HTTPS-configured Android build, sign in as OWNER and replace its password. Super Admin login in Android is deliberately unsupported.
+8. Delete temporary setup material according to your encrypted-storage policy and record only non-secret evidence: account-count result, reviewed commit/artifact, public hostname, generic success status and time. Device installation/live login remain unverified until actually executed by an authorized operator.

@@ -1115,6 +1115,18 @@ class PlatformIntegrationTest {
   }
 
   @Test
+  void bootstrapNeverReactivatesOrReplacesInactiveAdmin() throws Exception {
+    String original = db.queryForObject("select password_hash from users where email='admin@example.test'", String.class);
+    db.update("update users set active=false where role='SUPER_ADMIN'");
+    new SecurityConfig().bootstrap(db, encoder, transactions, "replacement@example.test", PASSWORD).run(null);
+    assertThat(db.queryForObject("select count(*) from users where role='SUPER_ADMIN'", Integer.class)).isEqualTo(1);
+    assertThat(db.queryForObject("select password_hash from users where email='admin@example.test'", String.class)).isEqualTo(original);
+    assertThat(db.queryForObject("select active from users where email='admin@example.test'", Boolean.class)).isFalse();
+    assertThat(new SecurityConfig.BootstrapCredentials("private@example.test", PASSWORD).toString())
+      .doesNotContain(PASSWORD, "private@example.test");
+  }
+
+  @Test
   void bootstrapIsDisabledWithoutEmailAndRejectsUnusableCredentials() throws Exception {
     db.execute("truncate audit_logs,sessions,login_attempts,subscriptions,users,branches,businesses cascade");
     var config = new SecurityConfig();

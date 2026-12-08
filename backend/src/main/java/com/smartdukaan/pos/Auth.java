@@ -108,7 +108,9 @@ class SecurityConfig {
   record BootstrapCredentials(
     @NotBlank @Email @Size(max = 254) String email,
     @NotBlank @Size(min = 16, max = 200) String password
-  ) {}
+  ) {
+    @Override public String toString() { return "BootstrapCredentials[REDACTED]"; }
+  }
 
   @Bean
   ApplicationRunner bootstrap(
